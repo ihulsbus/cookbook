@@ -16,9 +16,7 @@ require (
 require (
 	github.com/MicahParks/jwkset v0.11.4 // indirect
 	github.com/MicahParks/keyfunc/v3 v3.9.1 // indirect
-	github.com/jackc/pgx/v5 v5.13.0 // indirect
 	github.com/shopspring/decimal v1.6.0 // indirect
-	gorm.io/driver/postgres v1.6.3 // indirect
 )
 
 require (
@@ -34,7 +32,7 @@ require (
 	github.com/go-viper/mapstructure/v2 v2.5.0 // indirect
 	github.com/goccy/go-json v0.12.0 // indirect
 	github.com/goccy/go-yaml v1.19.2 // indirect
-	github.com/golang-jwt/jwt/v5 v5.3.1 // indirect
+	github.com/golang-jwt/jwt/v5 v5.4.0 // indirect
 	github.com/google/uuid v1.6.0
 	github.com/ihulsbus/cookbook/shared/oidc v0.0.1
 	github.com/jinzhu/inflection v1.0.0 // indirect
