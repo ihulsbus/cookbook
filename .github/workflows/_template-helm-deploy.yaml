@@ -1,0 +1,58 @@
+name: Template - Helm deploy
+
+on:
+  workflow_call:
+    inputs:
+      module:
+        description: Directory of the service; its k8s/ folder holds the chart, also used as release name
+        required: true
+        type: string
+      cluster:
+        description: DigitalOcean Kubernetes cluster to deploy to
+        required: false
+        type: string
+        default: k8s-ams3-cls0
+      namespace:
+        description: Kubernetes namespace to deploy into
+        required: false
+        type: string
+        default: gourmedy-staging
+    secrets:
+      DO_TOKEN:
+        description: DigitalOcean API token
+        required: true
+
+jobs:
+  deploy-helm:
+    name: Deploy Helm Chart
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Install Digital Ocean CLI
+        uses: digitalocean/action-doctl@v2
+        with:
+          token: ${{ secrets.DO_TOKEN }}
+
+      - name: Save kubeconfig
+        run: doctl kubernetes cluster kubeconfig save ${{ inputs.cluster }}
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v5
+
+      - name: Install Helm Dependencies
+        working-directory: ${{ inputs.module }}/k8s
+        run: |
+          helm dependency build
+
+      - name: Deploy Helm Chart
+        working-directory: ${{ inputs.module }}/k8s
+        run: |
+          helm upgrade \
+            --install \
+            --atomic \
+            --namespace ${{ inputs.namespace }} \
+            --create-namespace \
+            ${{ inputs.module }} \
+            .

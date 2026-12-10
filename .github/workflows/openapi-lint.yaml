@@ -3,7 +3,7 @@ name: OpenAPI lint
 on:
   push:
     branches:
-    - *
+    - '**'
     paths:
     - 'openapi.yaml'
     - '.github/workflows/openapi-lint.yaml'

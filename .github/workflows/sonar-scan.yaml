@@ -3,7 +3,7 @@ name: Sonarqube scan
 on:
   push:
     branches:
-      - *
+      - '**'
     paths: &paths
       - 'image-service/**'
       - 'ingredient-service/**'

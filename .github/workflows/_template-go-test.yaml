@@ -1,0 +1,43 @@
+name: Template - Go test
+
+on:
+  workflow_call:
+    inputs:
+      module:
+        description: Directory of the Go module to test
+        required: true
+        type: string
+      go-version:
+        description: Go version to set up
+        required: false
+        type: string
+        default: '1.26'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v6
+
+    - name: Set up Go
+      uses: actions/setup-go@v7
+      with:
+        go-version: ${{ inputs.go-version }}
+
+    - name: Download Go deps
+      working-directory: ${{ inputs.module }}
+      run: go mod download
+
+    - name: Vet
+      working-directory: ${{ inputs.module }}
+      run: go vet ./...
+
+    - name: Test
+      uses: robherley/go-test-action@v1.1.0
+      with:
+        moduleDirectory: ${{ inputs.module }}
+
+    - name: Go tests
+      working-directory: ${{ inputs.module }}
+      run: |
+        go test -json -coverprofile=coverage.out ./... > test-report.out
