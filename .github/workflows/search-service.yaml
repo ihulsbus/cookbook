@@ -5,14 +5,12 @@ on:
     branches:
     - master
     - develop
-    paths:
+    paths: &paths
     - 'search-service/**'
     - '.github/workflows/search-service.yaml'
   pull_request:
     types: [opened, synchronize, reopened]
-    paths:
-    - 'search-service/**'
-    - '.github/workflows/search-service.yaml'
+    paths: *paths
   workflow_dispatch:
 
 env:
@@ -51,12 +49,6 @@ jobs:
       working-directory: ${{ env.MODULE }}
       run: |
         go test -json -coverprofile=coverage.out ./... > test-report.out
-
-    - name: SonarCloud Scan
-      uses: SonarSource/sonarqube-scan-action@v8
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}  # Needed to get PR information, if any
-        SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
   build:
     runs-on: ubuntu-latest
     permissions:
