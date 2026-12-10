@@ -5,7 +5,6 @@ on:
     branches:
     - master
     - develop
-    - feature/V2-microservices
     paths:
     - 'search-service/**'
     - '.github/workflows/search-service.yaml'

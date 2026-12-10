@@ -5,7 +5,6 @@ on:
     branches:
     - master
     - develop
-    - feature/V2-microservices
     paths:
     - 'image-service/**'
     - '.github/workflows/image-service.yaml'

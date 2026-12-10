@@ -5,14 +5,13 @@ on:
     branches:
     - master
     - develop
-    - feature/V2-microservices
     paths:
-    - 'search-service/**'
+    - 'user-service/**'
     - '.github/workflows/user-service.yaml'
   pull_request:
     types: [opened, synchronize, reopened]
     paths:
-    - 'search-service/**'
+    - 'user-service/**'
     - '.github/workflows/user-service.yaml'
   workflow_dispatch:
 
