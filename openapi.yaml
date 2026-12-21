@@ -18,6 +18,149 @@ servers:
   - url: 'https://api.gourmedy.com/api/v2'
     description: Backend api
 paths:
+  /bff/recipes:
+    get:
+      summary: Browse recipe cards
+      tags:
+        - bff
+      operationId: browse-recipe-cards
+      description: >-
+        One page of recipe summaries, newest first, with everything a
+        recipe grid shows. Replaces fetching the image, metadata and owner
+        of each recipe separately. Filters combine with each other and
+        with scope.
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/CardScopeParam'
+        - $ref: '#/components/parameters/SearchParam'
+        - name: category
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+          description: Only recipes in this category
+        - name: tag
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+          description: Only recipes with this tag
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecipeCardPage'
+        '400':
+          $ref: '#/components/responses/Bad-request'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Insufficient-permissions'
+        '502':
+          $ref: '#/components/responses/Bad-gateway'
+  /bff/recipe:
+    post:
+      summary: Create a whole recipe
+      tags:
+        - bff
+      operationId: create-full-recipe
+      description: >-
+        Stores a recipe with its ingredients, instructions and metadata in
+        one call. If a part cannot be stored, the recipe is deleted again
+        and the 502 response names the failed step. Upload images
+        separately, using the returned recipe_id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecipeInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaveResult'
+        '400':
+          $ref: '#/components/responses/Bad-request'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Insufficient-permissions'
+        '413':
+          $ref: '#/components/responses/Too-large'
+        '502':
+          $ref: '#/components/responses/Save-failed'
+  '/bff/recipe/{RecipeID}':
+    parameters:
+      - $ref: '#/components/parameters/RecipeID'
+    get:
+      summary: Get a whole recipe
+      tags:
+        - bff
+      operationId: get-full-recipe
+      description: >-
+        A recipe with its ingredients (names included), instructions,
+        metadata and images. Metadata, images or names that could not be
+        loaded are listed in warnings instead of failing the request.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FullRecipe'
+        '400':
+          $ref: '#/components/responses/Bad-request'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Insufficient-permissions'
+        '404':
+          $ref: '#/components/responses/Not-Found'
+        '502':
+          $ref: '#/components/responses/Bad-gateway'
+    put:
+      summary: Update a whole recipe
+      tags:
+        - bff
+      operationId: update-full-recipe
+      description: >-
+        Replaces each part present in the body. A part that is absent is
+        left unchanged; an empty list clears it. There is no rollback: a
+        502 response reports the outcome per part, and sending the same
+        request again completes the update.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecipeInput'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaveResult'
+        '400':
+          $ref: '#/components/responses/Bad-request'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Insufficient-permissions'
+        '404':
+          $ref: '#/components/responses/Not-Found'
+        '413':
+          $ref: '#/components/responses/Too-large'
+        '502':
+          $ref: '#/components/responses/Save-failed'
   /recipe:
     get:
       summary: Get all recipes
@@ -27,6 +170,8 @@ paths:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/LimitParam'
         - $ref: '#/components/parameters/ScopeParam'
+        - $ref: '#/components/parameters/SearchParam'
+        - $ref: '#/components/parameters/RecipeIDsParam'
       responses:
         '200':
           description: OK
@@ -385,6 +530,23 @@ paths:
       parameters:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/LimitParam'
+        - name: entityIDs
+          in: query
+          required: false
+          schema:
+            type: string
+          description: >-
+            Comma-separated UUIDs, at most 100. Returns all images of these
+            entities on one page, oldest first and with signed URLs,
+            leaving out recipes the caller may not read. Without it, the
+            endpoint lists every image and is restricted to admins.
+        - name: entityType
+          in: query
+          required: false
+          schema:
+            type: string
+            default: recipe
+          description: Type of the entities in entityIDs
       responses:
         '200':
           description: Returned on a succesful query
@@ -408,6 +570,8 @@ paths:
                       total_pages: 1
                       has_next: false
                       has_previous: false
+        '400':
+          $ref: '#/components/responses/Bad-request'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1018,6 +1182,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/IDsParam'
       responses:
         '200':
           description: OK
@@ -1051,6 +1216,8 @@ paths:
                       total_pages: 1
                       has_next: false
                       has_previous: false
+        '400':
+          $ref: '#/components/responses/Bad-request'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1058,7 +1225,7 @@ paths:
         '500':
           $ref: '#/components/responses/Internal-server-error'
       operationId: get-all-recipe-metadata
-      description: Retrieves metadata of all recipes known to the API in a paginated format
+      description: Retrieves metadata of all recipes known to the API in a paginated format (admins only), or of the recipes in ids that the caller may read
       requestBody:
         description: 'No Body. '
         content:
@@ -2041,7 +2208,7 @@ paths:
                     tag_ids:
                       - string
                     difficulty_level_id: string
-                    preparation_time_id: string
+                    preparation_time: 45
                     cuisine_type_id: string
         '400':
           $ref: '#/components/responses/Bad-request'
@@ -2096,7 +2263,7 @@ paths:
                       tag_ids:
                         - b04f3132-3736-4ab1-9afe-3ba4c67cf119
                       difficulty_level_id: f6985444-1d5d-4ce6-a778-3e5383ee19bb
-                      preparation_time_id: f6985444-1d5d-4ce6-a778-3e5383ee19bb
+                      preparation_time: 45
                       cuisine_type_id: f6985444-1d5d-4ce6-a778-3e5383ee19bb
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -2188,6 +2355,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/IDsParam'
       responses:
         '200':
           description: OK
@@ -2208,6 +2376,8 @@ paths:
                       total_pages: 1
                       has_next: false
                       has_previous: false
+        '400':
+          $ref: '#/components/responses/Bad-request'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2432,6 +2602,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/IDsParam'
       responses:
         '200':
           description: OK
@@ -2453,6 +2624,8 @@ paths:
                       total_pages: 1
                       has_next: false
                       has_previous: false
+        '400':
+          $ref: '#/components/responses/Bad-request'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2855,6 +3028,249 @@ paths:
         description: No body required. Delete deletes all ingredient amounts linked to a recipe
 components:
   schemas:
+    FullRecipe:
+      type: object
+      title: FullRecipe
+      description: Everything needed to show one recipe
+      required: [id, name, description, serving_count, owner_id, visibility, created_at, updated_at, ingredients, instructions, metadata, images, warnings]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        serving_count:
+          type: integer
+        owner_id:
+          type: string
+          format: uuid
+        visibility:
+          $ref: '#/components/schemas/Visibility'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        ingredients:
+          type: array
+          description: In display order
+          items:
+            $ref: '#/components/schemas/RecipeIngredientLine'
+        instructions:
+          type: array
+          description: In order of sequence
+          items:
+            $ref: '#/components/schemas/RecipeInstructionStep'
+        metadata:
+          description: Null when the recipe has none, or when warnings lists it as unavailable
+          anyOf:
+            - $ref: '#/components/schemas/RecipeMetadata'
+            - type: 'null'
+        images:
+          type: array
+          description: Oldest first, with signed URLs
+          items:
+            $ref: '#/components/schemas/ImageData'
+        warnings:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecipeWarning'
+    RecipeIngredientLine:
+      type: object
+      title: RecipeIngredientLine
+      description: One ingredient of a recipe
+      required: [ingredient_id, unit_id, quantity]
+      properties:
+        ingredient_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: Read-only. Absent when the name could not be loaded.
+        quantity:
+          type: string
+          format: decimal
+          description: An exact decimal such as "0.0025". Parse with a decimal library, never Number().
+        unit_id:
+          type: string
+          format: uuid
+        unit_name:
+          type: string
+          description: Read-only
+        unit_short_name:
+          type: string
+          description: Read-only
+        note:
+          type: string
+        position:
+          type: integer
+          description: Display order
+        optional:
+          type: boolean
+    RecipeInstructionStep:
+      type: object
+      title: RecipeInstructionStep
+      description: One step of a recipe
+      required: [sequence, description]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Read-only. Changes whenever the recipe's instructions are saved.
+        sequence:
+          type: integer
+        description:
+          type: string
+        media_id:
+          type: string
+          format: uuid
+    RecipeWarning:
+      type: object
+      title: RecipeWarning
+      description: A part of the response that is missing or incomplete
+      required: [part, message]
+      properties:
+        part:
+          type: string
+          enum: [metadata, images, ingredient_names, owners, filter]
+        message:
+          type: string
+    RecipeCard:
+      type: object
+      title: RecipeCard
+      description: Summary of a recipe for a grid or list
+      required: [id, name, cover_image_url, tags, prep_time, owner_display_name, shared]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        cover_image_url:
+          type: string
+          description: Short-lived signed URL. Empty when the recipe has no image.
+        tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tag'
+        prep_time:
+          type: integer
+          description: In minutes. 0 when unknown.
+        owner_display_name:
+          type: string
+          description: Empty when unknown
+        shared:
+          type: boolean
+          description: Whether someone else owns the recipe and shared it with the caller
+    RecipeCardPage:
+      type: object
+      title: RecipeCardPage
+      description: One page of recipe cards
+      required: [data, pagination, warnings]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecipeCard'
+        pagination:
+          $ref: '#/components/schemas/PaginationMetadata'
+        warnings:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecipeWarning'
+    RecipeInput:
+      type: object
+      title: RecipeInput
+      description: >-
+        A whole recipe to store. Creating one requires name, description
+        and serving_count. On an update, anything absent is left unchanged.
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        serving_count:
+          type: integer
+        visibility:
+          $ref: '#/components/schemas/Visibility'
+        ingredients:
+          type: array
+          description: The complete list. Each ingredient may appear once.
+          items:
+            $ref: '#/components/schemas/RecipeIngredientLine'
+        instructions:
+          type: array
+          description: The complete list
+          items:
+            $ref: '#/components/schemas/RecipeInstructionStep'
+        metadata:
+          $ref: '#/components/schemas/RecipeMetadata'
+      examples:
+        - name: Bread
+          description: Simple white bread
+          serving_count: 4
+          visibility: private
+          ingredients:
+            - ingredient_id: d95751c7-6cf3-4a24-8e60-620121d7b050
+              unit_id: 7a449aa5-cbdc-44a3-ba2c-53db53c7329a
+              quantity: '500'
+              position: 1
+          instructions:
+            - sequence: 1
+              description: Knead the dough
+          metadata:
+            cuisine_type:
+              id: f6985444-1d5d-4ce6-a778-3e5383ee19bb
+            difficulty_level:
+              id: 19b5af88-7b24-44b6-9066-77be4ebfb7f8
+            tags:
+              - id: b04f3132-3736-4ab1-9afe-3ba4c67cf119
+            preparation_time: 45
+    SavePartResult:
+      type: object
+      title: SavePartResult
+      description: Outcome of storing one part of a recipe
+      required: [part, status]
+      properties:
+        part:
+          type: string
+          enum: [recipe, ingredients, instructions, metadata]
+        status:
+          type: string
+          enum: [saved, failed, skipped, not_attempted]
+          description: skipped means the request did not contain the part
+        error:
+          type: string
+    SaveResult:
+      type: object
+      title: SaveResult
+      description: Outcome of creating or updating a whole recipe
+      required: [parts]
+      properties:
+        recipe_id:
+          type: string
+          format: uuid
+          description: Absent when nothing was stored
+        parts:
+          type: array
+          items:
+            $ref: '#/components/schemas/SavePartResult'
+        error:
+          type: string
+          description: Only present when the save failed
+        failed_step:
+          type: string
+          enum: [recipe, ingredients, instructions, metadata]
+          description: First part that failed
+        rolled_back:
+          type: boolean
+          description: >-
+            Only present on a failed create that got past the recipe itself.
+            False means the incomplete recipe could not be removed and still
+            exists as recipe_id.
     ImageData:
       type: object
       description: Model returns information about the queried mediaID
@@ -3217,9 +3633,9 @@ components:
         difficulty_level_id:
           type: string
           description: UUID of the difficulty level associated to a recipe
-        preparation_time_id:
-          type: string
-          description: UUID of the preparation time associated to a recipe
+        preparation_time:
+          type: integer
+          description: Preparation time in minutes
         cuisine_type_id:
           type: string
           description: UUID of the cuisine type associated to a recipe
@@ -3690,6 +4106,40 @@ components:
           - trash
         default: all
       description: Narrows the result to recipes the caller owns ("mine"), recipes explicitly shared with the caller directly or via a group ("shared"), owned-plus-public, the default behavior ("all"), or the caller's own deleted recipes that can still be restored, most recently deleted first ("trash")
+    CardScopeParam:
+      name: scope
+      in: query
+      required: false
+      schema:
+        type: string
+        enum:
+          - mine
+          - shared
+          - all
+        default: all
+      description: Recipes the caller owns ("mine"), recipes shared with the caller ("shared"), or owned plus public ("all")
+    SearchParam:
+      name: q
+      in: query
+      required: false
+      schema:
+        type: string
+        maxLength: 200
+      description: Only recipes whose name contains this text, ignoring case
+    RecipeIDsParam:
+      name: ids
+      in: query
+      required: false
+      schema:
+        type: string
+      description: Comma-separated UUIDs, at most 1000. Only these recipes, still subject to scope and paginated as usual.
+    IDsParam:
+      name: ids
+      in: query
+      required: false
+      schema:
+        type: string
+      description: Comma-separated UUIDs, at most 100. Returns these entries on one page, leaving out unknown ones.
     TargetType:
       name: TargetType
       in: path
@@ -3853,12 +4303,34 @@ components:
               value:
                 error: ingredient is used by 3 recipe(s)
                 recipe_count: 3
+    Too-large:
+      description: Returned when the request body is larger than 1 MB
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Bad-gateway:
+      description: Returned when a service needed for the response is unavailable
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Save-failed:
+      description: >-
+        Returned when part of a recipe could not be stored. failed_step
+        names the first failure and parts the outcome of each part.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/SaveResult'
   requestBodies: {}
 security:
   - apiKey_1: []
 tags:
   - name: amount
   - name: api
+  - name: bff
+    description: Aggregated endpoints for the frontend, one call per screen
   - name: category
   - name: cookbook
   - name: cuisinetype

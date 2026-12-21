@@ -16,6 +16,7 @@ import (
 
 type IngredientService interface {
 	FindAll(pagination models.PaginationRequest) (models.PaginatedResponse[models.IngredientDTO], error)
+	FindByIDs(ids []uuid.UUID) ([]models.IngredientDTO, error)
 	FindSingle(ingredientDTO models.IngredientDTO) (models.IngredientDTO, error)
 	Create(ingredientDTO models.IngredientDTO, createdBy uuid.UUID, force bool) (models.IngredientDTO, []models.IngredientDTO, error)
 	Update(ingredientDTO models.IngredientDTO) (models.IngredientDTO, error)
@@ -55,7 +56,24 @@ func (h IngredientHandlers) principalID(ctx *gin.Context) (uuid.UUID, bool) {
 	return id, true
 }
 
+// GetAll serves GET /ingredient: a page of the catalog, or with ?ids=a,b,c exactly
+// those ingredients, unpaged. Unknown IDs are left out.
 func (h IngredientHandlers) GetAll(ctx *gin.Context) {
+	ids, isBatch, err := hh.ParseIDList(ctx, "ids", hh.MaxBatchIDs)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if isBatch {
+		ingredients, err := h.ingredientService.FindByIDs(ids)
+		if err != nil {
+			ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		ctx.JSON(http.StatusOK, models.SinglePage(ingredients))
+		return
+	}
+
 	pagination, err := hh.ParsePagination(ctx)
 	if err != nil {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})

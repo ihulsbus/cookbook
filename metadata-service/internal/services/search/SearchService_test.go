@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 	m "github.com/ihulsbus/cookbook/shared/models"
+	"github.com/ihulsbus/cookbook/shared/oidc"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -27,11 +28,11 @@ var (
 
 type searchRepositoryMock struct{}
 
-func (*searchRepositoryMock) GetAllRecipeMetadata(requesterID uuid.UUID) (*[]m.MetadataSearchResult, error) {
+func (*searchRepositoryMock) GetAllRecipeMetadata(requester *oidc.Principal) (*[]m.MetadataSearchResult, error) {
 	return nil, nil
 }
 
-func (*searchRepositoryMock) SearchMetadata(request m.MetadataSearchRequest, requesterID uuid.UUID) ([]m.MetadataSearchResult, error) {
+func (*searchRepositoryMock) SearchMetadata(request m.MetadataSearchRequest, requester *oidc.Principal) ([]m.MetadataSearchResult, error) {
 	switch *request.MinPrepTime {
 	case 1:
 		var response []m.MetadataSearchResult
@@ -41,7 +42,7 @@ func (*searchRepositoryMock) SearchMetadata(request m.MetadataSearchRequest, req
 			TagIDs:            []uuid.UUID{id},
 			DifficultyLevelID: id,
 			CuisineTypeID:     id,
-			PreparationTimeID: id,
+			PreparationTime:   20,
 		})
 		return response, nil
 	default:
@@ -52,7 +53,7 @@ func (*searchRepositoryMock) SearchMetadata(request m.MetadataSearchRequest, req
 func TestSearchMetadata_OK(t *testing.T) {
 	s := NewSearchService(&searchRepositoryMock{})
 
-	result, err := s.SearchMetadata(searchRequest, uuid.New())
+	result, err := s.SearchMetadata(searchRequest, &oidc.Principal{})
 
 	assert.NoError(t, err)
 	assert.IsType(t, []m.MetadataSearchResultDTO{}, result)
@@ -63,7 +64,7 @@ func TestSearchMetadata_Error(t *testing.T) {
 
 	minTime = 2
 
-	_, err := s.SearchMetadata(searchRequest, uuid.New())
+	_, err := s.SearchMetadata(searchRequest, &oidc.Principal{})
 
 	assert.Error(t, err)
 	assert.EqualError(t, err, "error")

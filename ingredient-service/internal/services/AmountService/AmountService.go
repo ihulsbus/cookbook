@@ -11,6 +11,7 @@ import (
 type AmountRepository interface {
 	Find(recipeID uuid.UUID) (*[]m.Amount, error)
 	Create(amounts *[]m.Amount) (*[]m.Amount, error)
+	Replace(recipeID uuid.UUID, amounts []m.Amount) error
 	Delete(amounts m.Amount) error
 }
 type AmountService struct {
@@ -70,44 +71,20 @@ func (s AmountService) Create(recipeID uuid.UUID, amountsDTO *[]m.AmountDTO) (*[
 	}
 }
 
+// Update makes amountsDTO the recipe's complete set of amounts, whether or not
+// it had any before. It is atomic and safe to repeat.
 func (s AmountService) Update(recipeID uuid.UUID, amountsDTO *[]m.AmountDTO) (*[]m.AmountDTO, error) {
-	var err error
-
-	existingAmounts, err := s.repo.Find(recipeID)
-	if err != nil {
-		return nil, err
-	}
-
-	deleteAmounts := *existingAmounts
-
-	for i := range deleteAmounts {
-		err = s.repo.Delete(deleteAmounts[i])
-		if err != nil {
-			return nil, fmt.Errorf("an error occured deleting existing amounts: %s", err.Error())
-		}
-	}
-
 	amounts := m.AmountDTO{}.ConvertAllFromDTO(*amountsDTO)
-
 	for i := range amounts {
 		amounts[i].RecipeID = recipeID
 	}
 
-	amountsResponse, err := s.repo.Create(&amounts)
-	if err != nil {
-		err = fmt.Errorf("an error occured creating new ingredients: %s", err.Error())
-
-		_, createErr := s.repo.Create(existingAmounts)
-		if createErr != nil {
-			err = fmt.Errorf("%s\nadditionally, an second error occured restoring previous ingredients: %s",
-				err.Error(),
-				createErr.Error())
-			return nil, err
-		}
+	if err := s.repo.Replace(recipeID, amounts); err != nil {
+		return nil, fmt.Errorf("an error occured updating ingredients: %w", err)
 	}
 
-	amountDTO := m.Amount{}.ConvertAllToDTO(*amountsResponse)
-	return &amountDTO, nil
+	updated := append([]m.AmountDTO{}, m.Amount{}.ConvertAllToDTO(amounts)...)
+	return &updated, nil
 }
 
 func (s AmountService) Delete(recipeID uuid.UUID) error {

@@ -10,6 +10,7 @@ import (
 
 type MetadataRepository interface {
 	FindAll(pagination m.PaginationRequest) ([]m.RecipeMetadata, int64, error)
+	FindByRecipeIDs(recipeIDs []uuid.UUID) ([]m.RecipeMetadata, error)
 	FindSingle(recipeID uuid.UUID) (*m.RecipeMetadata, error)
 	Create(meta *m.RecipeMetadata) (*m.RecipeMetadata, error)
 	Update(meta *m.RecipeMetadata) (*m.RecipeMetadata, error)
@@ -42,6 +43,17 @@ func (s *MetadataService) FindAll(pagination m.PaginationRequest) (m.PaginatedRe
 	}, nil
 }
 
+// FindByRecipeIDs returns the metadata of the given recipes. It does not check
+// access: callers must pass only recipes the requester may read.
+func (s *MetadataService) FindByRecipeIDs(recipeIDs []uuid.UUID) ([]m.RecipeMetadataDTO, error) {
+	result, err := s.repo.FindByRecipeIDs(recipeIDs)
+	if err != nil {
+		return nil, errors.New("internal server error")
+	}
+
+	return m.RecipeMetadata{}.ConvertAllToDTO(result), nil
+}
+
 func (s *MetadataService) Find(recipeID uuid.UUID) (*m.RecipeMetadataDTO, error) {
 	var metadataResult m.RecipeMetadataDTO
 	if recipeID == uuid.Nil {
@@ -50,12 +62,7 @@ func (s *MetadataService) Find(recipeID uuid.UUID) (*m.RecipeMetadataDTO, error)
 
 	result, err := s.repo.FindSingle(recipeID)
 	if err != nil {
-		switch err.Error() {
-		case "not found":
-			return nil, fmt.Errorf("recipe not found")
-		default:
-			return nil, err
-		}
+		return nil, err
 	}
 
 	metadataResult = result.ConvertToDTO()
@@ -79,16 +86,13 @@ func (s *MetadataService) Create(recipeID uuid.UUID, meta *m.RecipeMetadataDTO) 
 	return &metadataResponse, nil
 }
 
+// Update replaces the recipe's metadata, creating it if there is none yet. It
+// is safe to repeat.
 func (s *MetadataService) Update(recipeID uuid.UUID, meta *m.RecipeMetadataDTO) (*m.RecipeMetadataDTO, error) {
 	var metadata = meta.ConvertFromDTO()
 
 	if recipeID == uuid.Nil {
 		return nil, fmt.Errorf("recipe id should not be nil")
-	}
-
-	_, err := s.repo.FindSingle(recipeID)
-	if err != nil {
-		return nil, errors.New("provided recipe does not exist")
 	}
 
 	metadata.RecipeID = recipeID

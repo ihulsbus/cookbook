@@ -457,3 +457,25 @@ func TestIngredientDelete_Err(t *testing.T) {
 	assert.Error(t, err)
 	assert.EqualError(t, err, "error")
 }
+
+func (IngredientRepositoryMock) FindByIDs(ids []uuid.UUID) ([]models.Ingredient, error) {
+	if len(ids) == 0 {
+		return nil, errors.New("db down")
+	}
+	return []models.Ingredient{{ID: ids[0], Name: "flour"}}, nil
+}
+
+func TestIngredientFindByIDs(t *testing.T) {
+	t.Parallel()
+	s := NewIngredientService(&IngredientRepositoryMock{}, usageStub{})
+	id := uuid.New()
+
+	got, err := s.FindByIDs([]uuid.UUID{id})
+	assert.NoError(t, err)
+	assert.Len(t, got, 1)
+	assert.Equal(t, id, got[0].ID)
+	assert.Equal(t, "flour", got[0].Name)
+
+	_, err = s.FindByIDs(nil)
+	assert.EqualError(t, err, "internal server error")
+}

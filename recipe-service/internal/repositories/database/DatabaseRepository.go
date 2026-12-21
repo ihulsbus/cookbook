@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -40,7 +41,7 @@ func NewDatabaseRepository(db *gorm.DB) *DatabaseRepository {
 // sortColumn/sortDirection are pre-validated by the caller
 // (RecipeService.parseSort) against a fixed allowlist, so interpolating
 // them directly into ORDER BY is safe here.
-func (r DatabaseRepository) FindAll(pagination m.PaginationRequest, requesterID uuid.UUID, requesterGroups []string, scope m.RecipeListScope, sortColumn string, sortDirection string) ([]m.Recipe, int64, error) {
+func (r DatabaseRepository) FindAll(pagination m.PaginationRequest, requesterID uuid.UUID, requesterGroups []string, scope m.RecipeListScope, filter m.RecipeFilter, sortColumn string, sortDirection string) ([]m.Recipe, int64, error) {
 	var recipes []m.Recipe
 	var total int64
 
@@ -64,11 +65,11 @@ func (r DatabaseRepository) FindAll(pagination m.PaginationRequest, requesterID 
 		args = []interface{}{requesterID, m.VisibilityPublic}
 	}
 
-	if err := r.db.Model(&m.Recipe{}).Where(where, args...).Count(&total).Error; err != nil {
+	if err := r.db.Model(&m.Recipe{}).Where(where, args...).Scopes(matching(filter)).Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
 
-	query := r.db.Where(where, args...)
+	query := r.db.Where(where, args...).Scopes(matching(filter))
 	if sortColumn != "" {
 		query = query.Order(sortColumn + " " + sortDirection)
 	}
@@ -77,6 +78,22 @@ func (r DatabaseRepository) FindAll(pagination m.PaginationRequest, requesterID 
 	}
 
 	return recipes, total, nil
+}
+
+// likeEscaper makes a search text match literally inside a LIKE pattern.
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+// matching applies filter to a recipe query.
+func matching(filter m.RecipeFilter) func(*gorm.DB) *gorm.DB {
+	return func(db *gorm.DB) *gorm.DB {
+		if filter.Query != "" {
+			db = db.Where("name ILIKE ?", "%"+likeEscaper.Replace(filter.Query)+"%")
+		}
+		if filter.IDs != nil {
+			db = db.Where("id IN ?", filter.IDs)
+		}
+		return db
+	}
 }
 
 func (r DatabaseRepository) FindSingle(recipe m.Recipe) (m.Recipe, error) {
@@ -260,13 +277,14 @@ func (r DatabaseRepository) UpdateVisibility(recipe m.Recipe, buildOutbox func(s
 // at or after cutoff, i.e. are still restorable, most recently deleted
 // first unless sortColumn says otherwise. sortColumn/sortDirection are
 // pre-validated by the caller, as for FindAll.
-func (r DatabaseRepository) FindAllTrashed(pagination m.PaginationRequest, ownerID uuid.UUID, cutoff time.Time, sortColumn, sortDirection string) ([]m.Recipe, int64, error) {
+func (r DatabaseRepository) FindAllTrashed(pagination m.PaginationRequest, ownerID uuid.UUID, cutoff time.Time, filter m.RecipeFilter, sortColumn, sortDirection string) ([]m.Recipe, int64, error) {
 	var recipes []m.Recipe
 	var total int64
 
 	trashed := func() *gorm.DB {
 		return r.db.Unscoped().Model(&m.Recipe{}).
-			Where("owner_id = ? AND deleted_at IS NOT NULL AND deleted_at >= ?", ownerID, cutoff)
+			Where("owner_id = ? AND deleted_at IS NOT NULL AND deleted_at >= ?", ownerID, cutoff).
+			Scopes(matching(filter))
 	}
 
 	if err := trashed().Count(&total).Error; err != nil {

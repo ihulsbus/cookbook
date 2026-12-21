@@ -107,3 +107,21 @@ func TestStartup_DatabaseUp(t *testing.T) {
 	assert.Equal(t, "UP", response.Status)
 	assert.Equal(t, "UP", response.Checks["database"])
 }
+
+// Services without a database pass a nil db; every probe must then report UP
+// rather than panic.
+func TestProbes_NoDatabase(t *testing.T) {
+	handler := NewHealthHandlers(nil, &MockLogger{})
+
+	router := gin.New()
+	router.GET("/live", handler.Liveness)
+	router.GET("/ready", handler.Readiness)
+	router.GET("/startup", handler.Startup)
+
+	for _, path := range []string{"/live", "/ready", "/startup"} {
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+		assert.Equal(t, http.StatusOK, w.Code, path)
+		assert.NotContains(t, w.Body.String(), "database", path)
+	}
+}

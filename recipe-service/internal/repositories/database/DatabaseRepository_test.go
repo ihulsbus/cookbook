@@ -106,7 +106,7 @@ func TestRecipeFindAll_OK(t *testing.T) {
 				recipe.Visibility,
 			))
 
-	data, total, err := r.FindAll(pagination, requesterID, nil, models.ScopeAll, "", "")
+	data, total, err := r.FindAll(pagination, requesterID, nil, models.ScopeAll, models.RecipeFilter{}, "", "")
 
 	assert.NoError(t, err)
 	assert.Len(t, data, 1)
@@ -126,7 +126,7 @@ func TestRecipeFindAll_Err(t *testing.T) {
 		WithArgs(requesterID, models.VisibilityPublic).
 		WillReturnError(errors.New("error"))
 
-	data, total, err := r.FindAll(pagination, requesterID, nil, models.ScopeAll, "", "")
+	data, total, err := r.FindAll(pagination, requesterID, nil, models.ScopeAll, models.RecipeFilter{}, "", "")
 
 	assert.Error(t, err)
 	assert.Len(t, data, 0)
@@ -147,7 +147,7 @@ func TestRecipeFindAll_Empty(t *testing.T) {
 		WithArgs(requesterID, models.VisibilityPublic, 25).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "description", "serving_count", "owner_id", "visibility"}))
 
-	data, total, err := r.FindAll(pagination, requesterID, nil, models.ScopeAll, "", "")
+	data, total, err := r.FindAll(pagination, requesterID, nil, models.ScopeAll, models.RecipeFilter{}, "", "")
 
 	assert.NoError(t, err)
 	assert.Len(t, data, 0)
@@ -179,7 +179,7 @@ func TestRecipeFindAll_SortCreatedAtDesc(t *testing.T) {
 				recipe.Visibility,
 			))
 
-	data, total, err := r.FindAll(pagination, requesterID, nil, models.ScopeAll, "created_at", "desc")
+	data, total, err := r.FindAll(pagination, requesterID, nil, models.ScopeAll, models.RecipeFilter{}, "created_at", "desc")
 
 	assert.NoError(t, err)
 	assert.Len(t, data, 1)
@@ -208,7 +208,7 @@ func TestRecipeFindAll_ScopeMine(t *testing.T) {
 				recipe.Visibility,
 			))
 
-	data, total, err := r.FindAll(pagination, requesterID, nil, models.ScopeMine, "", "")
+	data, total, err := r.FindAll(pagination, requesterID, nil, models.ScopeMine, models.RecipeFilter{}, "", "")
 
 	assert.NoError(t, err)
 	assert.Len(t, data, 1)
@@ -239,7 +239,7 @@ func TestRecipeFindAll_ScopeShared_NoGroups(t *testing.T) {
 				recipe.Visibility,
 			))
 
-	data, total, err := r.FindAll(pagination, requesterID, nil, models.ScopeShared, "", "")
+	data, total, err := r.FindAll(pagination, requesterID, nil, models.ScopeShared, models.RecipeFilter{}, "", "")
 
 	assert.NoError(t, err)
 	assert.Len(t, data, 1)
@@ -271,7 +271,7 @@ func TestRecipeFindAll_ScopeShared_WithGroups(t *testing.T) {
 				recipe.Visibility,
 			))
 
-	data, total, err := r.FindAll(pagination, requesterID, requesterGroups, models.ScopeShared, "", "")
+	data, total, err := r.FindAll(pagination, requesterID, requesterGroups, models.ScopeShared, models.RecipeFilter{}, "", "")
 
 	assert.NoError(t, err)
 	assert.Len(t, data, 1)
@@ -648,4 +648,27 @@ func TestRecipeUpdateVisibility_Err(t *testing.T) {
 	assert.Error(t, err)
 	assert.EqualError(t, err, "error")
 	assert.IsType(t, result, models.Recipe{})
+}
+
+// The filter must stay inside the visibility rule: the OR of the scope has to
+// be grouped, or a name match alone would expose private recipes.
+func TestRecipeFindAll_Filter(t *testing.T) {
+	db, mock := newMockDatabase(t)
+	requesterID, id := uuid.New(), uuid.New()
+
+	const where = `WHERE (owner_id = $1 OR visibility = $2) AND name ILIKE $3 AND id IN ($4) AND "recipes"."deleted_at" IS NULL`
+	pattern := `%50\%\_a\\b%`
+
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT count(*) FROM "recipes" `+where)).
+		WithArgs(requesterID, models.VisibilityPublic, pattern, id).
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "recipes" `+where)).
+		WithArgs(requesterID, models.VisibilityPublic, pattern, id, 25).
+		WillReturnRows(sqlmock.NewRows([]string{"id"}))
+
+	_, _, err := NewDatabaseRepository(db).FindAll(models.NormalizePagination(1, 25), requesterID, nil, models.ScopeAll,
+		models.RecipeFilter{Query: `50%_a\b`, IDs: []uuid.UUID{id}}, "", "")
+
+	assert.NoError(t, err)
+	assert.NoError(t, mock.ExpectationsWereMet())
 }

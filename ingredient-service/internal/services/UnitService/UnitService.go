@@ -11,6 +11,7 @@ import (
 
 type UnitRepository interface {
 	FindAll(pagination m.PaginationRequest) ([]m.Unit, int64, error)
+	FindByIDs(ids []uuid.UUID) ([]m.Unit, error)
 	FindSingle(unit m.Unit) (m.Unit, error)
 	Create(unit m.Unit) (m.Unit, error)
 	Update(unit m.Unit) (m.Unit, error)
@@ -47,6 +48,16 @@ func (s UnitService) FindAll(pagination m.PaginationRequest) (m.PaginatedRespons
 		Data:       m.Unit{}.ConvertAllToDTO(units),
 		Pagination: m.NewPaginationMetadata(pagination.Page, pagination.Limit, total),
 	}, nil
+}
+
+// FindByIDs returns the units with the given IDs. Unknown IDs are left out.
+func (s UnitService) FindByIDs(ids []uuid.UUID) ([]m.UnitDTO, error) {
+	units, err := s.repo.FindByIDs(ids)
+	if err != nil {
+		return nil, errors.New("internal server error")
+	}
+
+	return m.Unit{}.ConvertAllToDTO(units), nil
 }
 
 func (s UnitService) FindSingle(unitDTO m.UnitDTO) (m.UnitDTO, error) {

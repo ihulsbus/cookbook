@@ -33,6 +33,14 @@ func (r UnitRepository) FindAll(pagination m.PaginationRequest) ([]m.Unit, int64
 	return units, total, nil
 }
 
+// FindByIDs returns the units with the given IDs, in no particular order.
+// Unknown IDs are left out.
+func (r UnitRepository) FindByIDs(ids []uuid.UUID) ([]m.Unit, error) {
+	var units []m.Unit
+	err := r.db.Where("id IN ?", ids).Find(&units).Error
+	return units, err
+}
+
 func (r UnitRepository) FindSingle(unit m.Unit) (m.Unit, error) {
 	var result *gorm.DB
 

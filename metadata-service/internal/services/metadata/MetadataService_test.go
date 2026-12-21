@@ -131,7 +131,7 @@ func TestRecipeMetadataFindSingle_NotFound(t *testing.T) {
 
 	assert.Error(t, err)
 	assert.IsType(t, &m.RecipeMetadataDTO{}, result)
-	assert.EqualError(t, err, "recipe not found")
+	assert.EqualError(t, err, "not found")
 }
 
 func TestRecipeMetadataCreate_OK(t *testing.T) {
@@ -181,17 +181,32 @@ func TestRecipeMetadataUpdate_OK(t *testing.T) {
 	assert.IsType(t, &m.RecipeMetadataDTO{}, result)
 }
 
-func TestRecipeMetadataUpdate_NoExistingRecipe(t *testing.T) {
+func TestRecipeMetadataUpdate_IDErr(t *testing.T) {
 	s := NewMetadataService(&RecipeMetadataRepositoryMock{})
 
-	recipeMetadata.ServingCount = 99
-	dto := recipeMetadata.ConvertToDTO()
-	result, err := s.Update(dto.RecipeID, &dto)
+	_, err := s.Update(uuid.Nil, &m.RecipeMetadataDTO{})
 
-	assert.Error(t, err)
-	assert.IsType(t, &m.RecipeMetadataDTO{}, result)
-	assert.Nil(t, result)
-	assert.EqualError(t, err, "provided recipe does not exist")
+	assert.EqualError(t, err, "recipe id should not be nil")
+}
+
+func (*RecipeMetadataRepositoryMock) FindByRecipeIDs(recipeIDs []uuid.UUID) ([]m.RecipeMetadata, error) {
+	if len(recipeIDs) == 0 {
+		return nil, errors.New("db down")
+	}
+	return []m.RecipeMetadata{{RecipeID: recipeIDs[0]}}, nil
+}
+
+func TestRecipeMetadataFindByRecipeIDs(t *testing.T) {
+	s := NewMetadataService(&RecipeMetadataRepositoryMock{})
+	id := uuid.New()
+
+	got, err := s.FindByRecipeIDs([]uuid.UUID{id})
+	assert.NoError(t, err)
+	assert.Len(t, got, 1)
+	assert.Equal(t, id, got[0].RecipeID)
+
+	_, err = s.FindByRecipeIDs(nil)
+	assert.EqualError(t, err, "internal server error")
 }
 
 func TestRecipeMetadataUpdate_UpdateErr(t *testing.T) {

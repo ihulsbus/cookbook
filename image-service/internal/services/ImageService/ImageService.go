@@ -4,6 +4,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/google/uuid"
 	m "github.com/ihulsbus/cookbook/shared/models"
 )
 
@@ -17,6 +18,7 @@ type S3Repository interface {
 
 type DatabaseRepository interface {
 	FindAll(pagination m.PaginationRequest) ([]m.ImageData, int64, error)
+	FindByEntities(entityType string, entityIDs []uuid.UUID) ([]m.ImageData, error)
 	Find(image m.ImageData) (m.ImageData, error)
 	Create(image m.ImageData) (m.ImageData, error)
 	Update(image m.ImageData) (m.ImageData, error)
@@ -72,6 +74,23 @@ func (s ImageService) FindAll(pagination m.PaginationRequest) (m.PaginatedRespon
 		Data:       imageDTOs,
 		Pagination: m.NewPaginationMetadata(pagination.Page, pagination.Limit, total),
 	}, nil
+}
+
+// FindByEntities returns every image of the given entities with a signed URL,
+// oldest first. It does not check access: callers must pass only entities the
+// requester may read.
+func (s ImageService) FindByEntities(entityType string, entityIDs []uuid.UUID) ([]m.ImageDataDTO, error) {
+	images, err := s.databaseRepo.FindByEntities(entityType, entityIDs)
+	if err != nil {
+		return nil, errors.New("internal server error")
+	}
+
+	imageDTOs := m.ImageData{}.ConvertAllToDTO(images)
+	for i := range imageDTOs {
+		imageDTOs[i] = s.withPresignedURL(images[i], imageDTOs[i])
+	}
+
+	return imageDTOs, nil
 }
 
 func (s ImageService) Find(imageDTO m.ImageDataDTO) (m.ImageDataDTO, error) {

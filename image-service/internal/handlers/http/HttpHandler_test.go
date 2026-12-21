@@ -83,6 +83,21 @@ func (a *mockAuthorizer) CanWrite(ctx context.Context, principal *oidc.Principal
 	return a.allow, a.err
 }
 
+// FilterReadable lets the caller read everything or nothing.
+func (a *mockAuthorizer) FilterReadable(_ context.Context, _ *oidc.Principal, recipeIDs []uuid.UUID) ([]uuid.UUID, error) {
+	if !a.allow {
+		return nil, a.err
+	}
+	return recipeIDs, a.err
+}
+
+func (s *imgServiceMock) FindByEntities(entityType string, entityIDs []uuid.UUID) ([]m.ImageDataDTO, error) {
+	if entityType == "broken" {
+		return nil, errors.New("error")
+	}
+	return []m.ImageDataDTO{{EntityType: entityType, EntityID: entityIDs[0], URL: "https://example.com/signed"}}, nil
+}
+
 func (s *imgServiceMock) FindAll(pagination m.PaginationRequest) (m.PaginatedResponse[m.ImageDataDTO], error) {
 	switch imgDataDTO.EntityType {
 	case "findall":
@@ -1025,4 +1040,56 @@ func TestImageDelete_DeleteErr(t *testing.T) {
 
 	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
 	assert.Equal(t, []byte(`{"error":"error"}`), body)
+}
+
+func TestImageFindAll_Batch(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	id := uuid.NewString()
+
+	tests := []struct {
+		name       string
+		query      string
+		authorizer *mockAuthorizer
+		anonymous  bool
+		wantStatus int
+		wantBody   string
+	}{
+		{name: "defaults to recipes", query: "entityIDs=" + id, authorizer: newAllowAllAuthorizer(), wantStatus: http.StatusOK, wantBody: `"entity_type":"recipe"`},
+		{name: "unreadable recipe is left out", query: "entityIDs=" + id, authorizer: &mockAuthorizer{}, wantStatus: http.StatusOK, wantBody: `"data":[]`},
+		{name: "spelling cannot skip the access check", query: "entityType=Recipe&entityIDs=" + id, authorizer: &mockAuthorizer{}, wantStatus: http.StatusOK, wantBody: `"data":[]`},
+		{name: "catalog images need no access check", query: "entityType=ingredient&entityIDs=" + id, authorizer: &mockAuthorizer{}, wantStatus: http.StatusOK, wantBody: id},
+		{name: "invalid ID", query: "entityIDs=nope", authorizer: newAllowAllAuthorizer(), wantStatus: http.StatusBadRequest, wantBody: "invalid ID"},
+		{name: "no principal", query: "entityIDs=" + id, authorizer: newAllowAllAuthorizer(), anonymous: true, wantStatus: http.StatusUnauthorized, wantBody: "missing authenticated principal"},
+		{name: "access check fails", query: "entityIDs=" + id, authorizer: &mockAuthorizer{err: errors.New("boom")}, wantStatus: http.StatusInternalServerError, wantBody: "authorization check failed"},
+		{name: "lookup fails", query: "entityType=broken&entityIDs=" + id, authorizer: newAllowAllAuthorizer(), wantStatus: http.StatusInternalServerError, wantBody: "error"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := NewHttpHandler(&imgServiceMock{}, tt.authorizer, &LoggerInterfaceMock{})
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodGet, "/?"+tt.query, nil)
+			c := authedContext(w, req)
+			if tt.anonymous {
+				c, _ = gin.CreateTestContext(w)
+				c.Request = req
+			}
+
+			h.FindAll(c)
+
+			assert.Equal(t, tt.wantStatus, w.Code)
+			assert.Contains(t, w.Body.String(), tt.wantBody)
+		})
+	}
+}
+
+// "Recipe" must be guarded exactly like "recipe" on the single lookup too.
+func TestImageSearch_EntityTypeSpellingIsGuarded(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := NewHttpHandler(&imgServiceMock{}, &mockAuthorizer{}, &LoggerInterfaceMock{})
+	w := httptest.NewRecorder()
+
+	h.SearchByRecipe(authedContext(w, httptest.NewRequest(http.MethodGet, "/?entityType=Recipe&id="+uuid.NewString(), nil)))
+
+	assert.Equal(t, http.StatusNotFound, w.Code)
 }

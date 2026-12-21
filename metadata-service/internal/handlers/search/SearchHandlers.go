@@ -11,8 +11,8 @@ import (
 )
 
 type SearchService interface {
-	GetAllRecipeMetadata(requesterID uuid.UUID) (*[]models.MetadataSearchResultDTO, error)
-	SearchMetadata(request models.MetadataSearchRequestDTO, requesterID uuid.UUID) ([]models.MetadataSearchResultDTO, error)
+	GetAllRecipeMetadata(requester *oidc.Principal) (*[]models.MetadataSearchResultDTO, error)
+	SearchMetadata(request models.MetadataSearchRequestDTO, requester *oidc.Principal) ([]models.MetadataSearchResultDTO, error)
 }
 
 type SearchHandlers struct {
@@ -27,33 +27,32 @@ func NewSearchHandlers(searchs SearchService, logger m.LoggerInterface) *SearchH
 	}
 }
 
-// principalID extracts the caller's user ID (set by oidc.Module.RequireAuth)
+// principal extracts the caller (set by oidc.Module.RequireAuth)
 // so results can be filtered to recipes they may read; without this, results
 // would leak the existence of private recipes to any authenticated caller.
-func (h *SearchHandlers) principalID(ctx *gin.Context) (uuid.UUID, bool) {
+func (h *SearchHandlers) principal(ctx *gin.Context) (*oidc.Principal, bool) {
 	principal, ok := oidc.PrincipalFromContext(ctx)
 	if !ok {
 		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "missing authenticated principal"})
-		return uuid.Nil, false
+		return nil, false
 	}
 
-	id, err := uuid.Parse(principal.UserID)
-	if err != nil {
+	if _, err := uuid.Parse(principal.UserID); err != nil {
 		h.logger.Errorf("principal sub %q is not a UUID: %s", principal.UserID, err.Error())
 		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "invalid principal"})
-		return uuid.Nil, false
+		return nil, false
 	}
 
-	return id, true
+	return principal, true
 }
 
 func (h *SearchHandlers) GetAllMetadata(ctx *gin.Context) {
-	requesterID, ok := h.principalID(ctx)
+	requester, ok := h.principal(ctx)
 	if !ok {
 		return
 	}
 
-	MetadataDTO, err := h.searchService.GetAllRecipeMetadata(requesterID)
+	MetadataDTO, err := h.searchService.GetAllRecipeMetadata(requester)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -63,7 +62,7 @@ func (h *SearchHandlers) GetAllMetadata(ctx *gin.Context) {
 }
 
 func (h *SearchHandlers) SearchMetadata(ctx *gin.Context) {
-	requesterID, ok := h.principalID(ctx)
+	requester, ok := h.principal(ctx)
 	if !ok {
 		return
 	}
@@ -76,7 +75,7 @@ func (h *SearchHandlers) SearchMetadata(ctx *gin.Context) {
 		return
 	}
 
-	searchResultDTO, err := h.searchService.SearchMetadata(searchRequestDTO, requesterID)
+	searchResultDTO, err := h.searchService.SearchMetadata(searchRequestDTO, requester)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return

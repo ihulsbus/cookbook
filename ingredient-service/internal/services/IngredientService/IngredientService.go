@@ -11,6 +11,7 @@ import (
 
 type IngredientRepository interface {
 	FindAll(pagination m.PaginationRequest) ([]m.Ingredient, int64, error)
+	FindByIDs(ids []uuid.UUID) ([]m.Ingredient, error)
 	FindSingle(ingredient m.Ingredient) (m.Ingredient, error)
 	FindByName(name string) (m.Ingredient, error)
 	// See IngredientRepository's doc comments for how "normalized" is computed.
@@ -56,6 +57,16 @@ func (s IngredientService) FindAll(pagination m.PaginationRequest) (m.PaginatedR
 		Data:       m.Ingredient{}.ConvertAllToDTO(ingredients),
 		Pagination: m.NewPaginationMetadata(pagination.Page, pagination.Limit, total),
 	}, nil
+}
+
+// FindByIDs returns the ingredients with the given IDs. Unknown IDs are left out.
+func (s IngredientService) FindByIDs(ids []uuid.UUID) ([]m.IngredientDTO, error) {
+	ingredients, err := s.repo.FindByIDs(ids)
+	if err != nil {
+		return nil, errors.New("internal server error")
+	}
+
+	return m.Ingredient{}.ConvertAllToDTO(ingredients), nil
 }
 
 func (s IngredientService) FindSingle(ingredientDTO m.IngredientDTO) (m.IngredientDTO, error) {

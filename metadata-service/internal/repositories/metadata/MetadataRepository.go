@@ -7,6 +7,7 @@ import (
 	m "github.com/ihulsbus/cookbook/shared/models"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type RecipeMetadataRepository struct {
@@ -39,6 +40,20 @@ func (r *RecipeMetadataRepository) FindAll(pagination m.PaginationRequest) ([]m.
 	return metas, total, nil
 }
 
+// FindByRecipeIDs returns the metadata of the given recipes, in no particular
+// order. Recipes without metadata are left out.
+func (r *RecipeMetadataRepository) FindByRecipeIDs(recipeIDs []uuid.UUID) ([]m.RecipeMetadata, error) {
+	var metas []m.RecipeMetadata
+	err := r.db.
+		Preload("Categories").
+		Preload("CuisineType").
+		Preload("DifficultyLevel").
+		Preload("Tags").
+		Where("recipe_id IN ?", recipeIDs).
+		Find(&metas).Error
+	return metas, err
+}
+
 func (r *RecipeMetadataRepository) FindSingle(recipeID uuid.UUID) (*m.RecipeMetadata, error) {
 	var meta m.RecipeMetadata
 	err := r.db.
@@ -56,29 +71,35 @@ func (r *RecipeMetadataRepository) FindSingle(recipeID uuid.UUID) (*m.RecipeMeta
 	return &meta, nil
 }
 
+// catalogAssociations are linked to by ID only. Omitting them keeps a save
+// from writing to the shared, admin-managed catalogs: a recipe may use a tag,
+// but saving that recipe must not rename or create one. The join rows are
+// still written.
+var catalogAssociations = []string{"Categories.*", "Tags.*", "CuisineType", "DifficultyLevel"}
+
+// Create stores metadata for a recipe that has none yet.
 func (r *RecipeMetadataRepository) Create(meta *m.RecipeMetadata) (*m.RecipeMetadata, error) {
 
 	if err := r.db.Transaction(func(tx *gorm.DB) error {
-
-		// FullSaveAssociations handles the many2many join tables automatically.
-		if err := tx.Session(&gorm.Session{FullSaveAssociations: true}).Create(&meta).Error; err != nil {
-			return err
-		}
-
-		return nil
+		return tx.Omit(catalogAssociations...).Create(meta).Error
 	}); err != nil {
 		return nil, err
 	}
 	return meta, nil
 }
 
+// Update makes meta the recipe's complete metadata, whether or not it had any
+// before. Repeating it gives the same result.
 func (r *RecipeMetadataRepository) Update(meta *m.RecipeMetadata) (*m.RecipeMetadata, error) {
 	if err := r.db.Transaction(func(tx *gorm.DB) error {
-		// FullSaveAssociations ensures tags/categories are replaced, not appended.
-		if err := tx.Session(&gorm.Session{FullSaveAssociations: true}).Save(&meta).Error; err != nil {
-			return err
+		// GORM only ever adds join rows on a save, so drop the old ones first.
+		existing := &m.RecipeMetadata{RecipeID: meta.RecipeID}
+		for _, association := range []string{"Categories", "Tags"} {
+			if err := tx.Model(existing).Association(association).Clear(); err != nil {
+				return err
+			}
 		}
-		return nil
+		return tx.Clauses(clause.OnConflict{UpdateAll: true}).Omit(catalogAssociations...).Create(meta).Error
 	}); err != nil {
 		return nil, err
 	}

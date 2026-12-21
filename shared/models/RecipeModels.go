@@ -52,6 +52,14 @@ func (s RecipeListScope) Valid() bool {
 	}
 }
 
+// RecipeFilter narrows a recipe list further than its scope does.
+type RecipeFilter struct {
+	// Query matches any part of the name, ignoring case. Empty matches all.
+	Query string
+	// IDs limits the list to these recipes. Nil means no limit.
+	IDs []uuid.UUID
+}
+
 type Recipe struct {
 	ID           uuid.UUID      `gorm:"type:uuid;default:uuidv7();primaryKey"`
 	CreatedAt    time.Time      `gorm:"autoCreateTime"`

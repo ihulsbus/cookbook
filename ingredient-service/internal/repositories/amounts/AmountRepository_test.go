@@ -258,3 +258,39 @@ func TestAmountCountRecipesUsing(t *testing.T) {
 		})
 	}
 }
+
+func TestAmountReplace(t *testing.T) {
+	const deleteSQL = `DELETE FROM "amounts" WHERE recipe_id = $1`
+	recipeID := uuid.New()
+
+	t.Run("deletes then inserts in one transaction", func(t *testing.T) {
+		db, mock := newMockDatabase(t)
+		mock.ExpectBegin()
+		mock.ExpectExec(regexp.QuoteMeta(deleteSQL)).WithArgs(recipeID).WillReturnResult(sqlmock.NewResult(0, 2))
+		mock.ExpectExec(regexp.QuoteMeta(`INSERT INTO "amounts"`)).WillReturnResult(sqlmock.NewResult(0, 1))
+		mock.ExpectCommit()
+
+		assert.NoError(t, NewAmountRepository(db).Replace(recipeID, []m.Amount{{RecipeID: recipeID, IngredientID: uuid.New(), UnitID: uuid.New()}}))
+		assert.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("an empty set only deletes", func(t *testing.T) {
+		db, mock := newMockDatabase(t)
+		mock.ExpectBegin()
+		mock.ExpectExec(regexp.QuoteMeta(deleteSQL)).WillReturnResult(sqlmock.NewResult(0, 0))
+		mock.ExpectCommit()
+
+		assert.NoError(t, NewAmountRepository(db).Replace(recipeID, nil))
+		assert.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("a failure rolls back", func(t *testing.T) {
+		db, mock := newMockDatabase(t)
+		mock.ExpectBegin()
+		mock.ExpectExec(regexp.QuoteMeta(deleteSQL)).WillReturnError(errors.New("boom"))
+		mock.ExpectRollback()
+
+		assert.EqualError(t, NewAmountRepository(db).Replace(recipeID, nil), "boom")
+		assert.NoError(t, mock.ExpectationsWereMet())
+	})
+}

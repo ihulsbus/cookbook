@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	c "metadata-service/internal/config"
-	m "metadata-service/internal/middleware"
 	"net/http"
 	"strconv"
 	"time"
@@ -12,6 +11,7 @@ import (
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	az "github.com/ihulsbus/cookbook/shared/authz"
+	hh "github.com/ihulsbus/cookbook/shared/http"
 )
 
 var (
@@ -35,7 +35,7 @@ func httpServer(ctx context.Context) {
 	router := gin.New()
 	gin.SetMode(gin.ReleaseMode)
 
-	router.Use(m.Logger(log))
+	router.Use(hh.RequestLogger(log))
 	router.Use(gin.Recovery())
 	router.Use(cors.New(c.Cors))
 
@@ -58,7 +58,9 @@ func httpServer(ctx context.Context) {
 		recipe := metadata.Group("/recipe")
 		{
 			readAllMetadata := recipe.Group("")
-			readAllMetadata.Use(c.OIDCModule.RequireRole("cookbook-admin"))
+			// ?ids= is filtered per recipe in the handler, so anyone may use
+			// it; the full list is admin-only.
+			readAllMetadata.Use(hh.WhenQuery("ids", c.OIDCModule.RequireAuth(), c.OIDCModule.RequireRole("cookbook-admin")))
 			{
 				readAllMetadata.GET("", c.MetadataHandlers.GetAll)
 			}

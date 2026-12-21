@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -13,6 +14,17 @@ import (
 
 	"github.com/sony/gobreaker"
 )
+
+// StatusError reports that the server kept answering with a 5xx status. Do
+// wraps it, so callers can read the code with errors.As.
+type StatusError struct {
+	StatusCode int
+}
+
+// Error implements the error interface.
+func (e *StatusError) Error() string {
+	return fmt.Sprintf("server returned %d status code", e.StatusCode)
+}
 
 type RetryConfig struct {
 	MaxRetries     int           // default: 3
@@ -95,6 +107,10 @@ func NewEnhancedHTTPClient(
 		Interval:    cbConfig.Interval,
 		Timeout:     cbConfig.Timeout,
 		ReadyToTrip: cbConfig.ReadyToTrip,
+		// A caller giving up says nothing about the server's health.
+		IsSuccessful: func(err error) bool {
+			return err == nil || errors.Is(err, context.Canceled)
+		},
 		OnStateChange: func(name string, from gobreaker.State, to gobreaker.State) {
 			logger.Warnf("Circuit breaker state changed: %s -> %s", from.String(), to.String())
 		},
@@ -130,6 +146,10 @@ func NewInternalHTTPClient(
 	return client
 }
 
+// Do sends req through the circuit breaker, retrying connection errors and
+// 5xx answers with exponential backoff. Only idempotent methods are retried:
+// repeating a POST whose first attempt did get through would apply it twice.
+// Cancelling req's context stops both the request and the retries.
 func (h *EnhancedHTTPClient) Do(req *http.Request) (*http.Response, error) {
 	if !h.SkipAuth {
 		if err := h.ensureAuthToken(); err != nil {
@@ -152,7 +172,12 @@ func (h *EnhancedHTTPClient) doWithRetry(req *http.Request) (*http.Response, err
 	var lastErr error
 	backoff := h.RetryConfig.InitialBackoff
 
-	for attempt := 0; attempt <= h.RetryConfig.MaxRetries; attempt++ {
+	maxRetries := h.RetryConfig.MaxRetries
+	if !isIdempotent(req.Method) {
+		maxRetries = 0
+	}
+
+	for attempt := 0; attempt <= maxRetries; attempt++ {
 		// Request body may already be consumed, so clone before each attempt.
 		clonedReq, err := h.cloneRequest(req)
 		if err != nil {
@@ -174,7 +199,7 @@ func (h *EnhancedHTTPClient) doWithRetry(req *http.Request) (*http.Response, err
 			statusCode = resp.StatusCode
 		}
 		h.Logger.Debugf("HTTP request: method=%s, url=%s, attempt=%d/%d, duration=%s, status=%d, error=%v",
-			clonedReq.Method, clonedReq.URL.String(), attempt+1, h.RetryConfig.MaxRetries+1, elapsed, statusCode, err)
+			clonedReq.Method, clonedReq.URL.String(), attempt+1, maxRetries+1, elapsed, statusCode, err)
 
 		if err == nil && resp.StatusCode < 500 {
 			return resp, nil
@@ -183,18 +208,22 @@ func (h *EnhancedHTTPClient) doWithRetry(req *http.Request) (*http.Response, err
 		if err != nil {
 			lastErr = err
 		} else {
-			lastErr = fmt.Errorf("server returned %d status code", resp.StatusCode)
+			lastErr = &StatusError{StatusCode: resp.StatusCode}
 			resp.Body.Close()
 		}
 
-		if attempt == h.RetryConfig.MaxRetries {
+		if attempt == maxRetries || req.Context().Err() != nil {
 			break
 		}
 
 		h.Logger.Warnf("Request failed (attempt %d/%d): %v. Retrying in %s...",
-			attempt+1, h.RetryConfig.MaxRetries+1, lastErr, backoff)
+			attempt+1, maxRetries+1, lastErr, backoff)
 
-		time.Sleep(backoff)
+		select {
+		case <-time.After(backoff):
+		case <-req.Context().Done():
+			return nil, req.Context().Err()
+		}
 
 		backoff = time.Duration(float64(backoff) * h.RetryConfig.BackoffFactor)
 		if backoff > h.RetryConfig.MaxBackoff {
@@ -202,7 +231,18 @@ func (h *EnhancedHTTPClient) doWithRetry(req *http.Request) (*http.Response, err
 		}
 	}
 
-	return nil, fmt.Errorf("request failed after %d attempts: %w", h.RetryConfig.MaxRetries+1, lastErr)
+	return nil, fmt.Errorf("request failed after %d attempts: %w", maxRetries+1, lastErr)
+}
+
+// isIdempotent reports whether repeating a request with method has the same
+// effect as sending it once.
+func isIdempotent(method string) bool {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions, http.MethodPut, http.MethodDelete:
+		return true
+	default:
+		return false
+	}
 }
 
 func (h *EnhancedHTTPClient) ensureAuthToken() error {
@@ -262,7 +302,7 @@ func (h *EnhancedHTTPClient) refreshAuthToken() error {
 }
 
 func (h *EnhancedHTTPClient) cloneRequest(req *http.Request) (*http.Request, error) {
-	cloned := req.Clone(context.Background())
+	cloned := req.Clone(req.Context())
 
 	// Body is a stream that gets consumed; read it once and give both the
 	// original and the clone their own copy.

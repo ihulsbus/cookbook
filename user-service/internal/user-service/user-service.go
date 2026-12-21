@@ -7,10 +7,10 @@ import (
 	"time"
 
 	c "user-service/internal/config"
-	m "user-service/internal/middleware"
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
+	hh "github.com/ihulsbus/cookbook/shared/http"
 )
 
 // UserService starts the HTTP server. There's no RabbitMQ consumer to
@@ -24,7 +24,7 @@ func httpServer(ctx context.Context) {
 	router := gin.New()
 	gin.SetMode(gin.ReleaseMode)
 
-	router.Use(m.Logger(c.Logger))
+	router.Use(hh.RequestLogger(c.Logger))
 	router.Use(gin.Recovery())
 	router.Use(cors.New(c.Cors))
 

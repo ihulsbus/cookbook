@@ -4,12 +4,12 @@ import (
 	"context"
 	"net/http"
 	c "search-service/internal/config"
-	m "search-service/internal/middleware"
 	"strconv"
 	"time"
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
+	hh "github.com/ihulsbus/cookbook/shared/http"
 )
 
 var (
@@ -20,7 +20,7 @@ func SearchService(ctx context.Context) {
 	router := gin.New()
 	gin.SetMode(gin.ReleaseMode)
 
-	router.Use(m.Logger(log))
+	router.Use(hh.RequestLogger(log))
 	router.Use(gin.Recovery())
 	router.Use(cors.New(c.Cors))
 

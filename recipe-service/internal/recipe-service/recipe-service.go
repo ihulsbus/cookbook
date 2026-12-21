@@ -4,12 +4,12 @@ import (
 	"context"
 	"net/http"
 	c "recipe-service/internal/config"
-	m "recipe-service/internal/middleware"
 	"strconv"
 	"time"
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
+	hh "github.com/ihulsbus/cookbook/shared/http"
 )
 
 var (
@@ -30,7 +30,7 @@ func RecipeService(ctx context.Context) {
 // must stay out of ingress.hosts[].paths in k8s/values.yaml.
 func internalHttpServer(ctx context.Context) {
 	router := gin.New()
-	router.Use(m.Logger(log))
+	router.Use(hh.RequestLogger(log))
 	router.Use(gin.Recovery())
 
 	internal := router.Group("/internal/v1")
@@ -61,7 +61,7 @@ func httpServer(ctx context.Context) {
 	router := gin.New()
 	gin.SetMode(gin.ReleaseMode)
 
-	router.Use(m.Logger(log))
+	router.Use(hh.RequestLogger(log))
 	router.Use(gin.Recovery())
 	router.Use(cors.New(c.Cors))
 

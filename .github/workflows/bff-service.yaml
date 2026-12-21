@@ -1,0 +1,41 @@
+name: BFF service
+
+on:
+  push:
+    branches:
+    - master
+    - develop
+    paths: &paths
+    - 'bff-service/**'
+    - '.github/workflows/bff-service.yaml'
+    - '.github/workflows/_template-go-test.yaml'
+    - '.github/workflows/_template-docker-build.yaml'
+    - '.github/workflows/_template-helm-deploy.yaml'
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths: *paths
+  workflow_dispatch:
+
+jobs:
+  test:
+    uses: ./.github/workflows/_template-go-test.yaml
+    with:
+      module: bff-service
+
+  build:
+    needs: test
+    uses: ./.github/workflows/_template-docker-build.yaml
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    with:
+      module: bff-service
+
+#  deploy-helm:
+#    needs: [test, build]
+#    uses: ./.github/workflows/_template-helm-deploy.yaml
+#    with:
+#      module: bff-service
+#    secrets:
+#      DO_TOKEN: ${{ secrets.DO_TOKEN }}

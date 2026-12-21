@@ -39,16 +39,16 @@ var (
 		CategoryIDs:       []uuid.UUID{id},
 		TagIDs:            []uuid.UUID{id},
 		DifficultyLevelID: id,
-		PreparationTimeID: id,
+		PreparationTime:   20,
 		CuisineTypeID:     id,
 	}
 )
 
-func (s *SearchServiceMock) GetAllRecipeMetadata(requesterID uuid.UUID) (*[]models.MetadataSearchResultDTO, error) {
+func (s *SearchServiceMock) GetAllRecipeMetadata(requester *oidc.Principal) (*[]models.MetadataSearchResultDTO, error) {
 	return nil, nil
 }
 
-func (s *SearchServiceMock) SearchMetadata(request models.MetadataSearchRequestDTO, requesterID uuid.UUID) ([]models.MetadataSearchResultDTO, error) {
+func (s *SearchServiceMock) SearchMetadata(request models.MetadataSearchRequestDTO, requester *oidc.Principal) ([]models.MetadataSearchResultDTO, error) {
 	switch *request.MinPrepTime {
 	case 1:
 		var response []models.MetadataSearchResultDTO

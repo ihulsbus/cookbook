@@ -3,6 +3,7 @@ package repositories
 import (
 	"errors"
 
+	"github.com/google/uuid"
 	m "github.com/ihulsbus/cookbook/shared/models"
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
@@ -42,6 +43,14 @@ func (r IngredientRepository) FindAll(pagination m.PaginationRequest) ([]m.Ingre
 	}
 
 	return ingredients, total, nil
+}
+
+// FindByIDs returns the ingredients with the given IDs, in no particular order.
+// Unknown IDs are left out.
+func (r IngredientRepository) FindByIDs(ids []uuid.UUID) ([]m.Ingredient, error) {
+	var ingredients []m.Ingredient
+	err := r.db.Where("id IN ?", ids).Find(&ingredients).Error
+	return ingredients, err
 }
 
 func (r IngredientRepository) FindSingle(ingredient m.Ingredient) (m.Ingredient, error) {
