@@ -17,14 +17,6 @@ var (
 )
 
 func RecipeService(ctx context.Context) {
-	err := c.RabbitMQHandler.StartConsuming(c.RabbitMQClient.Connection, "recipe", "cookbook")
-	if err != nil {
-		c.Logger.Fatalf("Startup of RabbitMQ Consumer encountered fatal error: %v", err.Error())
-		return
-	}
-
-	defer c.RabbitMQHandler.StopConsuming()
-
 	go c.OutboxRelay.Start(ctx)
 	log.Info("Outbox started")
 	go internalHttpServer(ctx)

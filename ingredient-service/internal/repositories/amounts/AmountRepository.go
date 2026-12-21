@@ -70,6 +70,24 @@ func (r AmountRepository) Delete(amounts m.Amount) error {
 	return nil
 }
 
+// CountRecipesUsingIngredient returns how many distinct recipes have an
+// amount for ingredientID. Used to block deleting an ingredient in use.
+func (r AmountRepository) CountRecipesUsingIngredient(ingredientID uuid.UUID) (int64, error) {
+	return r.countRecipesWhere("ingredient_id = ?", ingredientID)
+}
+
+// CountRecipesUsingUnit returns how many distinct recipes have an amount
+// measured in unitID. Used to block deleting a unit in use.
+func (r AmountRepository) CountRecipesUsingUnit(unitID uuid.UUID) (int64, error) {
+	return r.countRecipesWhere("unit_id = ?", unitID)
+}
+
+func (r AmountRepository) countRecipesWhere(condition string, id uuid.UUID) (int64, error) {
+	var count int64
+	err := r.db.Model(&m.Amount{}).Where(condition, id).Distinct("recipe_id").Count(&count).Error
+	return count, err
+}
+
 // PurgeRecipe hard-deletes every amount of recipeID inside tx. It is the
 // ingredient-service's authz.PurgeHook for recipe.purged; deleting
 // amounts that are already gone is a no-op.

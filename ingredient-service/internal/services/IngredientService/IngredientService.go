@@ -3,6 +3,8 @@ package services
 import (
 	"errors"
 
+	"ingredient-service/internal/services/inuse"
+
 	"github.com/google/uuid"
 	m "github.com/ihulsbus/cookbook/shared/models"
 )
@@ -19,17 +21,28 @@ type IngredientRepository interface {
 	Delete(ingredient m.Ingredient) error
 }
 
+// IngredientUsage counts the recipes whose amounts reference an
+// ingredient. Trashed recipes still count: restoring one needs its
+// ingredients.
+type IngredientUsage interface {
+	CountRecipesUsingIngredient(ingredientID uuid.UUID) (int64, error)
+}
+
 // similarityCandidateLimit is how many near-duplicates to surface, both
 // from the create-time "did you mean ...?" block and from Suggest.
 const similarityCandidateLimit = 5
 
 type IngredientService struct {
-	repo IngredientRepository
+	repo  IngredientRepository
+	usage IngredientUsage
 }
 
-func NewIngredientService(ingredientRepo IngredientRepository) *IngredientService {
+// NewIngredientService builds an IngredientService. usage is consulted
+// before every delete so an ingredient still used by a recipe is kept.
+func NewIngredientService(ingredientRepo IngredientRepository, usage IngredientUsage) *IngredientService {
 	return &IngredientService{
-		repo: ingredientRepo,
+		repo:  ingredientRepo,
+		usage: usage,
 	}
 }
 
@@ -142,6 +155,13 @@ func (s IngredientService) Update(ingredientDTO m.IngredientDTO) (m.IngredientDT
 	return ingredient.ConvertToDTO(), nil
 }
 
+// Delete removes an ingredient from the catalog. It returns *inuse.Error
+// (mapped to 409 by the handler) when any recipe still uses it.
+//
+// The usage check and the delete are not one transaction, so an amount
+// created in between can still slip through; the window is tiny and the
+// effect (an amount pointing at a removed ingredient) is no worse than
+// before this check existed.
 func (s IngredientService) Delete(ingredientDTO m.IngredientDTO) error {
 
 	_, err := s.FindSingle(ingredientDTO)
@@ -149,7 +169,14 @@ func (s IngredientService) Delete(ingredientDTO m.IngredientDTO) error {
 		return errors.New("ingredient does not exist. nothing to delete")
 	}
 
-	// TODO: check if there are recipes using the ingredient. If so, an error should be returned and the ingredient should not be deleted.
+	count, err := s.usage.CountRecipesUsingIngredient(ingredientDTO.ID)
+	if err != nil {
+		return errors.New("internal server error")
+	}
+	if count > 0 {
+		return &inuse.Error{Entity: "ingredient", RecipeCount: count}
+	}
+
 	err = s.repo.Delete(ingredientDTO.ConvertFromDTO())
 	if err != nil {
 		return err

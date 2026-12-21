@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"ingredient-service/internal/services/inuse"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -73,6 +74,8 @@ func (s *UnitServiceMock) Delete(unitDTO m.UnitDTO) error {
 	switch unit.FullName {
 	case "delete":
 		return nil
+	case "inuse":
+		return &inuse.Error{Entity: "unit", RecipeCount: 2}
 	default:
 		return errors.New("error")
 	}
@@ -435,4 +438,27 @@ func TestUnitDelete_DeleteErr(t *testing.T) {
 
 	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
 	assert.Equal(t, []byte(`{"error":"error"}`), body)
+}
+
+func TestUnitDelete_InUseConflict(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := NewUnitHandlers(&UnitServiceMock{}, &LoggerInterfaceMock{})
+
+	unit.FullName = "inuse"
+
+	req := httptest.NewRequest("DELETE", "http://example.com/api/v2/unit/1", nil)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = req
+	c.Params = gin.Params{
+		gin.Param{Key: "id", Value: unit.ID.String()},
+	}
+
+	h.Delete(c)
+
+	resp := w.Result()
+	body, _ := io.ReadAll(resp.Body)
+
+	assert.Equal(t, http.StatusConflict, resp.StatusCode)
+	assert.JSONEq(t, `{"error":"unit is used by 2 recipe(s)","recipe_count":2}`, string(body))
 }

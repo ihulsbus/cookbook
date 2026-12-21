@@ -3,6 +3,8 @@ package services
 import (
 	"errors"
 
+	"ingredient-service/internal/services/inuse"
+
 	"github.com/google/uuid"
 	m "github.com/ihulsbus/cookbook/shared/models"
 )
@@ -14,13 +16,24 @@ type UnitRepository interface {
 	Update(unit m.Unit) (m.Unit, error)
 	Delete(unit m.Unit) error
 }
-type UnitService struct {
-	repo UnitRepository
+
+// UnitUsage counts the recipes whose amounts are measured in a unit.
+// Trashed recipes still count: restoring one needs its units.
+type UnitUsage interface {
+	CountRecipesUsingUnit(unitID uuid.UUID) (int64, error)
 }
 
-func NewUnitService(unitRepo UnitRepository) *UnitService {
+type UnitService struct {
+	repo  UnitRepository
+	usage UnitUsage
+}
+
+// NewUnitService builds a UnitService. usage is consulted before every
+// delete so a unit still used by a recipe is kept.
+func NewUnitService(unitRepo UnitRepository, usage UnitUsage) *UnitService {
 	return &UnitService{
-		repo: unitRepo,
+		repo:  unitRepo,
+		usage: usage,
 	}
 }
 
@@ -91,6 +104,9 @@ func (s UnitService) Update(unitDTO m.UnitDTO) (m.UnitDTO, error) {
 	return unit.ConvertToDTO(), nil
 }
 
+// Delete removes a unit from the catalog. It returns *inuse.Error
+// (mapped to 409 by the handler) when any recipe still uses it. See
+// IngredientService.Delete for the check-then-delete caveat.
 func (s UnitService) Delete(unitDTO m.UnitDTO) error {
 
 	_, err := s.FindSingle(unitDTO)
@@ -98,7 +114,14 @@ func (s UnitService) Delete(unitDTO m.UnitDTO) error {
 		return errors.New("unit does not exist. nothing to delete")
 	}
 
-	// TODO: check if there are recipies using the unit. If so, an error should be returned and the unit should not be deleted.
+	count, err := s.usage.CountRecipesUsingUnit(unitDTO.ID)
+	if err != nil {
+		return errors.New("internal server error")
+	}
+	if count > 0 {
+		return &inuse.Error{Entity: "unit", RecipeCount: count}
+	}
+
 	err = s.repo.Delete(unitDTO.ConvertFromDTO())
 	if err != nil {
 		return err

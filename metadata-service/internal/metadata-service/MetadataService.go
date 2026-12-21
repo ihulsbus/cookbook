@@ -21,7 +21,7 @@ var (
 func MetadataService(ctx context.Context) {
 	// Keeps the recipe_access projection current; no synchronous call to
 	// recipe-service happens at startup.
-	consumer, err := c.Projector.StartConsumer(c.RabbitMQClient.Connection, "metadata-service-recipe-access", "cookbook")
+	consumer, err := c.Projector.StartConsumer(c.RabbitMQClient, "metadata-service-recipe-access", "cookbook")
 	if err != nil {
 		c.Logger.Fatalf("Startup of RabbitMQ Consumer encountered fatal error: %v", err.Error())
 		return
