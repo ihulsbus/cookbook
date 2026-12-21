@@ -24,7 +24,14 @@ const startupTimeout = 2 * time.Second
 // dead-lettered to DeadLetterQueueName(queue); see README.md for the
 // runbook.
 type Consumer struct {
-	consumer *rabbitmq.Consumer
+	consumer runner
+}
+
+// runner is the part of *rabbitmq.Consumer that Consumer manages, so
+// startup can be tested without a broker.
+type runner interface {
+	Run(handler rabbitmq.Handler) error
+	Close()
 }
 
 // ConsumerOption customises NewConsumer.
@@ -157,13 +164,20 @@ func NewConsumer(client *RabbitMQ, queueName string, routingKeys []string, excha
 		return nil, err
 	}
 
-	// Run declares the queue and only returns early on failure; it used
-	// to run in a goroutine whose error was dropped, so a declaration
-	// failure left the service up but consuming nothing.
+	return start(consumer, queueName, handler, startupTimeout)
+}
+
+// start runs consumer in the background and closes it again if it fails
+// within timeout.
+//
+// Run declares the queue and only returns early on failure; its error
+// used to be dropped, so a declaration failure left the service up but
+// consuming nothing.
+func start(consumer runner, queueName string, handler rabbitmq.Handler, timeout time.Duration) (*Consumer, error) {
 	runErr := make(chan error, 1)
 	go func() { runErr <- consumer.Run(handler) }()
 
-	if err := awaitStartup(runErr, startupTimeout); err != nil {
+	if err := awaitStartup(runErr, timeout); err != nil {
 		consumer.Close()
 		return nil, fmt.Errorf("rabbitmq: start consumer %s: %w", queueName, err)
 	}

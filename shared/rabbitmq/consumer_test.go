@@ -253,3 +253,70 @@ func TestConsumerCloseWithoutConsumer(t *testing.T) {
 	t.Parallel()
 	assert.NotPanics(t, (&Consumer{}).Close)
 }
+
+func TestNewConsumerFailsOnUnusableConnection(t *testing.T) {
+	t.Parallel()
+
+	ch := &fakeChannel{}
+	client := &RabbitMQ{Connection: &rabbitmq.Conn{}, url: "amqp://unused"}
+
+	c, err := NewConsumer(client, "svc", nil, "cookbook", func(rabbitmq.Delivery) rabbitmq.Action { return rabbitmq.Ack }, withDialer(fakeDialer(ch, nil, new(bool))))
+
+	assert.Nil(t, c)
+	assert.Error(t, err)
+	assert.Len(t, ch.calls, 3, "dead-letter topology is declared before the consumer")
+}
+
+// fakeRunner fails Run with runErr, or blocks until Close when it is nil,
+// like *rabbitmq.Consumer does.
+type fakeRunner struct {
+	runErr error
+	closed chan struct{}
+}
+
+func (f *fakeRunner) Run(rabbitmq.Handler) error {
+	if f.runErr != nil {
+		return f.runErr
+	}
+	<-f.closed
+	return nil
+}
+
+func (f *fakeRunner) Close() { close(f.closed) }
+
+func (f *fakeRunner) isClosed() bool {
+	select {
+	case <-f.closed:
+		return true
+	default:
+		return false
+	}
+}
+
+func TestStart(t *testing.T) {
+	t.Parallel()
+
+	t.Run("startup failure is returned and closes the consumer", func(t *testing.T) {
+		t.Parallel()
+		r := &fakeRunner{runErr: errors.New("PRECONDITION_FAILED"), closed: make(chan struct{})}
+
+		c, err := start(r, "svc", nil, time.Minute)
+
+		assert.Nil(t, c)
+		assert.EqualError(t, err, "rabbitmq: start consumer svc: PRECONDITION_FAILED")
+		assert.True(t, r.isClosed())
+	})
+
+	t.Run("running consumer stays open until Close", func(t *testing.T) {
+		t.Parallel()
+		r := &fakeRunner{closed: make(chan struct{})}
+
+		c, err := start(r, "svc", nil, 10*time.Millisecond)
+
+		if assert.NoError(t, err) {
+			assert.False(t, r.isClosed())
+			c.Close()
+			assert.True(t, r.isClosed())
+		}
+	})
+}
