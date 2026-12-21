@@ -260,7 +260,7 @@ func (r DatabaseRepository) UpdateVisibility(recipe m.Recipe, buildOutbox func(s
 // at or after cutoff, i.e. are still restorable, most recently deleted
 // first unless sortColumn says otherwise. sortColumn/sortDirection are
 // pre-validated by the caller, as for FindAll.
-func (r DatabaseRepository) FindAllTrashed(pagination m.PaginationRequest, ownerID uuid.UUID, cutoff time.Time, sortColumn string, sortDirection string) ([]m.Recipe, int64, error) {
+func (r DatabaseRepository) FindAllTrashed(pagination m.PaginationRequest, ownerID uuid.UUID, cutoff time.Time, sortColumn, sortDirection string) ([]m.Recipe, int64, error) {
 	var recipes []m.Recipe
 	var total int64
 

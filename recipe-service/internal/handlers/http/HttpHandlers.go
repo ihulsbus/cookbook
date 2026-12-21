@@ -18,7 +18,7 @@ type RecipeService interface {
 	Create(recipe models.RecipeDTO, ownerID uuid.UUID) (models.RecipeDTO, error)
 	Update(recipe models.RecipeDTO, requesterID uuid.UUID, requesterGroups []string) (models.RecipeDTO, error)
 	Delete(recipe models.RecipeDTO, requesterID uuid.UUID) error
-	Restore(recipeID uuid.UUID, requesterID uuid.UUID) (models.RecipeDTO, error)
+	Restore(recipeID, requesterID uuid.UUID) (models.RecipeDTO, error)
 	ListShares(recipeID uuid.UUID, requesterID uuid.UUID) ([]models.RecipeShareDTO, error)
 	UpsertShare(recipeID uuid.UUID, requesterID uuid.UUID, share models.RecipeShareDTO) (models.RecipeShareDTO, error)
 	DeleteShare(recipeID uuid.UUID, requesterID uuid.UUID, targetType models.ShareTargetType, targetID string) error
