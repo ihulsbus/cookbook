@@ -3,6 +3,7 @@ package config
 import (
 	hh "recipe-service/internal/handlers/http"
 	rh "recipe-service/internal/handlers/rabbitmq"
+	"recipe-service/internal/purge"
 	dr "recipe-service/internal/repositories/database"
 	s "recipe-service/internal/services"
 	"time"
@@ -31,6 +32,7 @@ var (
 	RabbitMQClient    *rmq.RabbitMQ
 	RabbitMQPublisher *rmq.Publisher
 	OutboxRelay       *rmq.Relay
+	Purger            *purge.Purger
 
 	DatabaseRepository *dr.DatabaseRepository
 
@@ -54,16 +56,6 @@ func init() {
 		initConfig()
 		initLogging()
 	})
-
-	if Configuration.Global.ListenPort == 0 {
-		Logger.Warn("Listen port is empty. Defaulting to 8080")
-		Configuration.Global.ListenPort = 8080
-	}
-
-	if Configuration.Global.InternalListenPort == 0 {
-		Logger.Warn("Internal listen port is empty. Defaulting to 9090")
-		Configuration.Global.InternalListenPort = 9090
-	}
 
 	initDatabase()
 	initCors()
@@ -90,7 +82,19 @@ func init() {
 	}
 	OutboxRelay = rmq.NewRelay(DatabaseClient, RabbitMQPublisher, Logger, 2*time.Second, 50)
 
-	RecipeService = s.NewRecipeService(DatabaseRepository, Logger)
+	RecipeService = s.NewRecipeService(DatabaseRepository, Logger,
+		s.WithTrashRetention(time.Duration(Configuration.Trash.RetentionDays)*24*time.Hour),
+	)
+
+	// The purger reads the retention from RecipeService, so restore and
+	// purge can never disagree about when the window closes.
+	Purger = purge.NewPurger(
+		RecipeService,
+		Logger,
+		RecipeService.TrashRetention,
+		Configuration.Trash.PurgeInterval,
+		Configuration.Trash.PurgeBatchSize,
+	)
 
 	HttpHandler = hh.NewHttpHandlers(RecipeService, Logger)
 	InternalHandler = hh.NewInternalHandlers(RecipeService, Logger)

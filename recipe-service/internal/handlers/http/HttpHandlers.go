@@ -18,6 +18,7 @@ type RecipeService interface {
 	Create(recipe models.RecipeDTO, ownerID uuid.UUID) (models.RecipeDTO, error)
 	Update(recipe models.RecipeDTO, requesterID uuid.UUID, requesterGroups []string) (models.RecipeDTO, error)
 	Delete(recipe models.RecipeDTO, requesterID uuid.UUID) error
+	Restore(recipeID uuid.UUID, requesterID uuid.UUID) (models.RecipeDTO, error)
 	ListShares(recipeID uuid.UUID, requesterID uuid.UUID) ([]models.RecipeShareDTO, error)
 	UpsertShare(recipeID uuid.UUID, requesterID uuid.UUID, share models.RecipeShareDTO) (models.RecipeShareDTO, error)
 	DeleteShare(recipeID uuid.UUID, requesterID uuid.UUID, targetType models.ShareTargetType, targetID string) error
@@ -217,6 +218,34 @@ func (h HttpHandlers) Delete(ctx *gin.Context) {
 	}
 
 	ctx.Status(http.StatusNoContent)
+}
+
+// Restore takes a trashed recipe out of the trash. Owner only, within the
+// retention window; anything else is 404, see RecipeService.Restore.
+func (h HttpHandlers) Restore(ctx *gin.Context) {
+	requesterID, ok := h.principalID(ctx)
+	if !ok {
+		return
+	}
+
+	recipeID, err := uuid.Parse(ctx.Param("id"))
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid recipe ID"})
+		return
+	}
+
+	recipe, err := h.recipeService.Restore(recipeID, requesterID)
+	if err != nil {
+		switch err.Error() {
+		case "not found":
+			ctx.JSON(http.StatusNotFound, gin.H{"error": "recipe not found"})
+		default:
+			ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		}
+		return
+	}
+
+	ctx.JSON(http.StatusOK, recipe)
 }
 
 // GetShares is owner-only; see RecipeService.ListShares for why a

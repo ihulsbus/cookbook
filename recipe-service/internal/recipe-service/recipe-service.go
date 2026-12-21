@@ -26,6 +26,7 @@ func RecipeService(ctx context.Context) {
 	defer c.RabbitMQHandler.StopConsuming()
 
 	go c.OutboxRelay.Start(ctx)
+	log.Info("Outbox started")
 	go internalHttpServer(ctx)
 
 	httpServer(ctx)
@@ -111,6 +112,9 @@ func httpServer(ctx context.Context) {
 				updateRecipe.PUT(":id/shares", c.HttpHandler.UpsertShare)
 				updateRecipe.DELETE(":id/shares/:targetType/:targetId", c.HttpHandler.DeleteShare)
 				updateRecipe.PUT(":id/visibility", c.HttpHandler.UpdateVisibility)
+				// Owner-only and within the trash retention window,
+				// enforced in the service layer.
+				updateRecipe.POST(":id/restore", c.HttpHandler.Restore)
 			}
 
 			adminRecipe := recipe.Group("")
@@ -136,6 +140,10 @@ func httpServer(ctx context.Context) {
 	}()
 
 	log.Infof("recipe service available on port %s", srv.Addr)
+
+	go c.Purger.Start(ctx)
+	log.Info("Purger started")
+
 	if err := srv.ListenAndServe(); err != http.ErrServerClosed {
 		log.Error(err)
 	}

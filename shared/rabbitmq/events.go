@@ -1,6 +1,8 @@
 package rabbitmq
 
 import (
+	"time"
+
 	"github.com/google/uuid"
 )
 
@@ -23,6 +25,7 @@ const (
 	RecipeCreatedRoutingKey       = "recipe.created"
 	RecipeUpdatedRoutingKey       = "recipe.updated"
 	RecipeDeletedRoutingKey       = "recipe.deleted"
+	RecipePurgedRoutingKey        = "recipe.purged"
 	RecipeAccessChangedRoutingKey = "recipe.access.changed"
 
 	// Images
@@ -64,6 +67,12 @@ var (
 		Name:          "RecipeAccessChanged",
 		RoutingKey:    RecipeAccessChangedRoutingKey,
 		Payload:       RecipeAccessState{},
+		SchemaVersion: CurrentSchemaVersion,
+	}
+	RecipePurgedEvent = Event{
+		Name:          "RecipePurged",
+		RoutingKey:    RecipePurgedRoutingKey,
+		Payload:       RecipePurgedPayload{},
 		SchemaVersion: CurrentSchemaVersion,
 	}
 
@@ -146,6 +155,15 @@ type RecipeAccessState struct {
 	Shares     []ShareEntry `json:"shares"`
 	Version    int64        `json:"version"`
 	Deleted    bool         `json:"deleted"`
+}
+
+// RecipePurgedPayload is published once a trashed recipe's retention
+// window has passed and its row is hard-deleted. Consumers must
+// hard-delete everything they hold for RecipeID, and treat a repeat
+// delivery as a no-op.
+type RecipePurgedPayload struct {
+	RecipeID uuid.UUID `json:"recipe_id"`
+	PurgedAt time.Time `json:"purged_at"`
 }
 
 type ImagePayload struct {

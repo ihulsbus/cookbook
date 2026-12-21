@@ -1,5 +1,7 @@
 package models
 
+import "time"
+
 type Config struct {
 	Global   GlobalConfig
 	Cors     CorsConfig
@@ -7,6 +9,7 @@ type Config struct {
 	Database DatabaseConfig
 	S3       S3Config
 	RabbitMQ RabbitMQConfig
+	Trash    TrashConfig
 }
 
 type GlobalConfig struct {
@@ -61,6 +64,12 @@ type RabbitMQConfig struct {
 
 type ApiClient struct {
 	BaseURL string
+}
+
+type TrashConfig struct {
+	RetentionDays  int
+	PurgeInterval  time.Duration
+	PurgeBatchSize int
 }
 
 type LoggerInterface interface {

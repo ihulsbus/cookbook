@@ -3,6 +3,7 @@ package services
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	m "github.com/ihulsbus/cookbook/shared/models"
@@ -1082,4 +1083,20 @@ func TestGetAccessState_SharesErr(t *testing.T) {
 
 	assert.Error(t, err)
 	assert.EqualError(t, err, "internal server error")
+}
+
+func (RecipeRepositoryMock) FindAllTrashed(pagination m.PaginationRequest, ownerID uuid.UUID, cutoff time.Time, sortColumn string, sortDirection string) ([]m.Recipe, int64, error) {
+	return nil, 0, nil
+}
+
+func (RecipeRepositoryMock) FindTrashed(recipeID uuid.UUID) (m.Recipe, error) {
+	return m.Recipe{}, errors.New("not found")
+}
+
+func (RecipeRepositoryMock) Restore(recipe m.Recipe, cutoff time.Time, buildOutbox func(shares []m.RecipeShare) (rmq.OutboxEvent, error)) (m.Recipe, error) {
+	return recipe, nil
+}
+
+func (RecipeRepositoryMock) PurgeExpired(cutoff time.Time, limit int, buildOutbox func(m.Recipe) (rmq.OutboxEvent, error)) (int, error) {
+	return 0, nil
 }

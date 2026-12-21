@@ -20,22 +20,68 @@ type RecipeRepository interface {
 	UpsertShare(share m.RecipeShare, buildOutbox func(shares []m.RecipeShare) (rmq.OutboxEvent, error)) error
 	DeleteShare(recipeID uuid.UUID, targetType m.ShareTargetType, targetID string, buildOutbox func(shares []m.RecipeShare) (rmq.OutboxEvent, error)) error
 	UpdateVisibility(recipe m.Recipe, buildOutbox func(shares []m.RecipeShare) (rmq.OutboxEvent, error)) (m.Recipe, error)
+	FindAllTrashed(pagination m.PaginationRequest, ownerID uuid.UUID, cutoff time.Time, sortColumn string, sortDirection string) ([]m.Recipe, int64, error)
+	FindTrashed(recipeID uuid.UUID) (m.Recipe, error)
+	Restore(recipe m.Recipe, cutoff time.Time, buildOutbox func(shares []m.RecipeShare) (rmq.OutboxEvent, error)) (m.Recipe, error)
+	PurgeExpired(cutoff time.Time, limit int, buildOutbox func(m.Recipe) (rmq.OutboxEvent, error)) (int, error)
 }
 
+// DefaultTrashRetention is how long a deleted recipe stays restorable when
+// no WithTrashRetention option is given.
+const DefaultTrashRetention = 30 * 24 * time.Hour
+
 type RecipeService struct {
-	recipe RecipeRepository
-	logger m.LoggerInterface
+	recipe         RecipeRepository
+	logger         m.LoggerInterface
+	trashRetention time.Duration
+	now            func() time.Time
+}
+
+// Option configures optional RecipeService behaviour.
+type Option func(*RecipeService)
+
+// WithTrashRetention sets how long a deleted recipe can be restored before
+// the purger removes it. Values <= 0 keep DefaultTrashRetention.
+func WithTrashRetention(retention time.Duration) Option {
+	return func(s *RecipeService) {
+		if retention > 0 {
+			s.trashRetention = retention
+		}
+	}
+}
+
+// WithClock replaces time.Now, for tests.
+func WithClock(now func() time.Time) Option {
+	return func(s *RecipeService) {
+		s.now = now
+	}
 }
 
 // NewRecipeService builds a RecipeService. Create/Update/Delete write an
 // outbox row in the same DB transaction as the change, and a
 // shared/rabbitmq.Relay publishes from the outbox in the background
 // (wired in config.go) - this service never publishes directly.
-func NewRecipeService(recipeRepo RecipeRepository, logger m.LoggerInterface) *RecipeService {
-	return &RecipeService{
-		recipe: recipeRepo,
-		logger: logger,
+func NewRecipeService(recipeRepo RecipeRepository, logger m.LoggerInterface, opts ...Option) *RecipeService {
+	s := &RecipeService{
+		recipe:         recipeRepo,
+		logger:         logger,
+		trashRetention: DefaultTrashRetention,
+		now:            time.Now,
 	}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
+}
+
+// TrashRetention reports how long a deleted recipe stays restorable.
+func (s RecipeService) TrashRetention() time.Duration {
+	return s.trashRetention
+}
+
+// trashCutoff is the oldest deleted_at that is still restorable.
+func (s RecipeService) trashCutoff() time.Time {
+	return s.now().Add(-s.trashRetention)
 }
 
 // FindAll gets all recipes visible to requesterID, narrowed by scope
@@ -54,6 +100,10 @@ func (s RecipeService) FindAll(pagination m.PaginationRequest, requesterID uuid.
 		return m.PaginatedResponse[m.RecipeDTO]{}, err
 	}
 
+	if scope == m.ScopeTrash {
+		return s.findAllTrashed(pagination, requesterID, sortColumn, sortDirection)
+	}
+
 	recipes, total, err := s.recipe.FindAll(pagination, requesterID, requesterGroups, scope, sortColumn, sortDirection)
 	if err != nil {
 		return m.PaginatedResponse[m.RecipeDTO]{}, errors.New("internal server error")
@@ -61,6 +111,28 @@ func (s RecipeService) FindAll(pagination m.PaginationRequest, requesterID uuid.
 
 	return m.PaginatedResponse[m.RecipeDTO]{
 		Data:       m.Recipe{}.ConvertAllToDTO(recipes),
+		Pagination: m.NewPaginationMetadata(pagination.Page, pagination.Limit, total),
+	}, nil
+}
+
+// findAllTrashed lists requesterID's own restorable recipes, each with the
+// time it will be purged.
+func (s RecipeService) findAllTrashed(pagination m.PaginationRequest, requesterID uuid.UUID, sortColumn string, sortDirection string) (m.PaginatedResponse[m.RecipeDTO], error) {
+	recipes, total, err := s.recipe.FindAllTrashed(pagination, requesterID, s.trashCutoff(), sortColumn, sortDirection)
+	if err != nil {
+		return m.PaginatedResponse[m.RecipeDTO]{}, errors.New("internal server error")
+	}
+
+	dtos := m.Recipe{}.ConvertAllToDTO(recipes)
+	for i := range dtos {
+		if dtos[i].DeletedAt != nil {
+			purgeAt := dtos[i].DeletedAt.Add(s.trashRetention)
+			dtos[i].PurgeAt = &purgeAt
+		}
+	}
+
+	return m.PaginatedResponse[m.RecipeDTO]{
+		Data:       dtos,
 		Pagination: m.NewPaginationMetadata(pagination.Page, pagination.Limit, total),
 	}, nil
 }
@@ -438,6 +510,47 @@ func (s RecipeService) GetAccessState(recipeID uuid.UUID) (rmq.RecipeAccessState
 		Version:    recipe.UpdatedAt.UnixNano(),
 		Deleted:    false,
 	}, nil
+}
+
+// Restore takes recipeID out of the trash and publishes
+// recipe.access.changed with Deleted=false, so every service can serve it
+// again with all its children intact. Owner only, and only within the
+// retention window; anything else is "not found", the same masking
+// FindSingle uses, so a non-owner can't probe for trashed recipes.
+func (s RecipeService) Restore(recipeID uuid.UUID, requesterID uuid.UUID) (m.RecipeDTO, error) {
+	recipe, err := s.recipe.FindTrashed(recipeID)
+	if err != nil {
+		return m.RecipeDTO{}, err
+	}
+
+	cutoff := s.trashCutoff()
+	if recipe.OwnerID != requesterID || recipe.DeletedAt.Time.Before(cutoff) {
+		return m.RecipeDTO{}, errors.New("not found")
+	}
+
+	restored, err := s.recipe.Restore(recipe, cutoff, func(shares []m.RecipeShare) (rmq.OutboxEvent, error) {
+		return buildAccessOutboxEntry(recipe, s.now(), false, shares)
+	})
+	if err != nil {
+		if err.Error() == "not found" {
+			return m.RecipeDTO{}, err
+		}
+		return m.RecipeDTO{}, errors.New("internal server error")
+	}
+
+	return restored.ConvertToDTO(), nil
+}
+
+// PurgeExpired hard-deletes up to limit recipes trashed before cutoff and
+// publishes recipe.purged for each, so every service deletes its children.
+// Returns how many were purged; the purger calls it until fewer than limit.
+func (s RecipeService) PurgeExpired(cutoff time.Time, limit int) (int, error) {
+	purgedAt := s.now()
+	return s.recipe.PurgeExpired(cutoff, limit, func(recipe m.Recipe) (rmq.OutboxEvent, error) {
+		event := rmq.RecipePurgedEvent
+		event.Payload = rmq.RecipePurgedPayload{RecipeID: recipe.ID, PurgedAt: purgedAt}
+		return rmq.NewOutboxEntry(event)
+	})
 }
 
 func toShareEntries(shares []m.RecipeShare) []rmq.ShareEntry {
