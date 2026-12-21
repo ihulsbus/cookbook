@@ -37,6 +37,7 @@ The project consists of the following microservices:
 - **image-service**: Handles image uploads and storage with S3-compatible backends
 - **search-service**: Provides full-text search capabilities across all entities
 - **notification-service**: Handles notifications and events (in development)
+- **bff-service**: Backend for the frontend. Combines the other services into one call per screen; see [Which endpoints the frontend calls](#which-endpoints-the-frontend-calls). Stateless, and always acts with the caller's own token.
 - **user-service**: Owns the identity concern - user/household lookup and self-service household management backed by the Authentik API. The only service holding Authentik API credentials.
 
 ### Shared Components
@@ -311,7 +312,39 @@ The API is documented using OpenAPI 3.1 specification. The complete API document
 - `GET /api/v2/search/ingredient?q={query}` - Search ingredients
 - `GET /api/v2/search/instruction?q={query}` - Search instructions
 
+#### Frontend (BFF)
+- `GET /api/v2/bff/recipes?page=&limit=&scope=&q=&category=&tag=` - Recipe cards for browsing
+- `GET /api/v2/bff/recipe/{id}` - A recipe with its ingredients, instructions, metadata and images
+- `POST /api/v2/bff/recipe` - Create a whole recipe
+- `PUT /api/v2/bff/recipe/{id}` - Update a whole recipe
+
 All list endpoints support pagination via `?page={page}&limit={limit}` query parameters.
+
+### Which endpoints the frontend calls
+
+Showing, browsing, creating and editing recipes goes through `/api/v2/bff`. The
+frontend should call another service directly only for:
+
+| What | Endpoints | Why |
+|------|-----------|-----|
+| Image upload and removal | `POST /images/{EntityType}/{EntityID}`, `PUT` and `DELETE /images/{ImageID}` | Keeps large files out of the BFF. Upload after creating the recipe, with the `recipe_id` it returned. |
+| Catalog administration | Writes on `/ingredient`, `/unit` and `/metadata/{tag,category,cuisinetype,difficultylevel,preparationtime}` | One service each, nothing to combine |
+
+These have no BFF endpoint yet, so they are still direct as well: reading those
+catalogs to fill pickers and filters, and deleting, restoring and sharing a
+recipe or changing its visibility.
+
+How the BFF handles failures:
+
+- **Read**: a recipe that does not exist or may not be read gives the same 404
+  or 403 as recipe-service. Missing images, metadata or names are listed in
+  `warnings`; the rest of the recipe is still returned.
+- **Create**: if a part cannot be stored, the recipe is deleted again and the
+  502 response names the `failed_step`. The deleted recipe shows up in the
+  owner's trash. `rolled_back: false` means deleting failed too, and
+  `recipe_id` says what is left.
+- **Update**: every part is attempted and reported separately, without
+  rollback. Sending the same request again completes it.
 
 ## Development
 
@@ -325,6 +358,7 @@ cookbook/
 ├── metadata-service/        # Metadata management service
 ├── image-service/          # Image storage service
 ├── search-service/         # Search service
+├── bff-service/            # Aggregated endpoints for the frontend
 ├── notification-service/   # Notification service (in development)
 ├── shared/                 # Shared libraries and utilities
 │   ├── models/            # Common data models
@@ -334,7 +368,6 @@ cookbook/
 │   ├── httpclient/        # Enhanced HTTP client
 │   ├── oidc/              # Authentication (Authentik)
 │   ├── rabbitmq/          # Message queue utilities
-│   ├── recipeclient/      # Inter-service client
 │   └── imageclient/       # Image service client
 ├── docker-compose.yml      # Docker Compose configuration
 ├── Cookbook.yaml          # OpenAPI specification

@@ -22,13 +22,9 @@ func NewAmountRepository(db *gorm.DB) *AmountRepository {
 func (r AmountRepository) Find(recipeID uuid.UUID) (*[]m.Amount, error) {
 	var amount []m.Amount
 
-	result := r.db.Find(&amount, "recipe_id = ?", recipeID)
+	result := r.db.Order("position").Find(&amount, "recipe_id = ?", recipeID)
 	if result.Error != nil {
 		return nil, result.Error
-	}
-
-	if len(amount) == 0 {
-		return nil, errors.New("not found")
 	}
 
 	if len(amount) == 0 {
@@ -52,6 +48,21 @@ func (r AmountRepository) Create(amounts *[]m.Amount) (*[]m.Amount, error) {
 	}
 
 	return amounts, nil
+}
+
+// Replace makes amounts the complete set for recipeID, whatever was there
+// before, in one transaction. Repeating it gives the same result; an empty
+// set just clears the recipe.
+func (r AmountRepository) Replace(recipeID uuid.UUID, amounts []m.Amount) error {
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("recipe_id = ?", recipeID).Delete(&m.Amount{}).Error; err != nil {
+			return err
+		}
+		if len(amounts) == 0 {
+			return nil // GORM rejects inserting an empty slice
+		}
+		return tx.Create(&amounts).Error
+	})
 }
 
 func (r AmountRepository) Delete(amounts m.Amount) error {

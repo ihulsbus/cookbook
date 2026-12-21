@@ -213,3 +213,50 @@ func TestDeleteInstruction_Err(t *testing.T) {
 	assert.Error(t, err)
 	assert.EqualError(t, err, "error")
 }
+
+func TestReplaceInstructions(t *testing.T) {
+	const deleteSQL = `UPDATE "instructions" SET "deleted_at"=$1 WHERE entity_id = $2 AND "instructions"."deleted_at" IS NULL`
+	recipeID := uuid.New()
+
+	t.Run("deletes then inserts in one transaction", func(t *testing.T) {
+		db, mock := newMockDatabase(t)
+		mock.ExpectBegin()
+		mock.ExpectExec(regexp.QuoteMeta(deleteSQL)).WithArgs(sqlmock.AnyArg(), recipeID).WillReturnResult(sqlmock.NewResult(0, 2))
+		mock.ExpectQuery(regexp.QuoteMeta(`INSERT INTO "instructions"`)).WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(uuid.New()))
+		mock.ExpectCommit()
+
+		assert.NoError(t, NewInstructionRepository(db).Replace(recipeID, []m.Instruction{{Sequence: 1, EntityID: recipeID}}))
+		assert.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("an empty set only deletes", func(t *testing.T) {
+		db, mock := newMockDatabase(t)
+		mock.ExpectBegin()
+		mock.ExpectExec(regexp.QuoteMeta(deleteSQL)).WillReturnResult(sqlmock.NewResult(0, 0))
+		mock.ExpectCommit()
+
+		assert.NoError(t, NewInstructionRepository(db).Replace(recipeID, nil))
+		assert.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("a failed insert keeps the old rows", func(t *testing.T) {
+		db, mock := newMockDatabase(t)
+		mock.ExpectBegin()
+		mock.ExpectExec(regexp.QuoteMeta(deleteSQL)).WillReturnResult(sqlmock.NewResult(0, 2))
+		mock.ExpectQuery(regexp.QuoteMeta(`INSERT INTO "instructions"`)).WillReturnError(errors.New("boom"))
+		mock.ExpectRollback()
+
+		assert.EqualError(t, NewInstructionRepository(db).Replace(recipeID, []m.Instruction{{Sequence: 1}}), "boom")
+		assert.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("a failed delete stops", func(t *testing.T) {
+		db, mock := newMockDatabase(t)
+		mock.ExpectBegin()
+		mock.ExpectExec(regexp.QuoteMeta(deleteSQL)).WillReturnError(errors.New("boom"))
+		mock.ExpectRollback()
+
+		assert.EqualError(t, NewInstructionRepository(db).Replace(recipeID, nil), "boom")
+		assert.NoError(t, mock.ExpectationsWereMet())
+	})
+}

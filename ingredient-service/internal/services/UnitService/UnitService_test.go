@@ -310,3 +310,25 @@ func TestUnitDelete_Err(t *testing.T) {
 	assert.Error(t, err)
 	assert.EqualError(t, err, "error")
 }
+
+func (UnitRepositoryMock) FindByIDs(ids []uuid.UUID) ([]m.Unit, error) {
+	if len(ids) == 0 {
+		return nil, errors.New("db down")
+	}
+	return []m.Unit{{ID: ids[0], FullName: "gram", ShortName: "g"}}, nil
+}
+
+func TestUnitFindByIDs(t *testing.T) {
+	t.Parallel()
+	s := NewUnitService(&UnitRepositoryMock{}, usageStub{})
+	id := uuid.New()
+
+	got, err := s.FindByIDs([]uuid.UUID{id})
+	assert.NoError(t, err)
+	assert.Len(t, got, 1)
+	assert.Equal(t, id, got[0].ID)
+	assert.Equal(t, "gram", got[0].FullName)
+
+	_, err = s.FindByIDs(nil)
+	assert.EqualError(t, err, "internal server error")
+}

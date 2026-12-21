@@ -11,6 +11,7 @@ import (
 type InstructionRepository interface {
 	Find(entityID uuid.UUID) (*[]m.Instruction, error)
 	Create(instruction *[]m.Instruction) (*[]m.Instruction, error)
+	Replace(entityID uuid.UUID, instructions []m.Instruction) error
 	Delete(instruction *[]m.Instruction) error
 }
 
@@ -65,45 +66,25 @@ func (s InstructionService) Create(entityID uuid.UUID, instructionDTO *[]m.Instr
 	return &instructionResponseDTO, nil
 }
 
+// Update makes instructionDTO the recipe's complete set of instructions,
+// whether or not it had any before. It is atomic and safe to repeat, but every
+// instruction gets a new ID: the replaced rows are soft-deleted and still
+// occupy theirs, so reusing the IDs a client read earlier would conflict.
 func (s InstructionService) Update(entityID uuid.UUID, instructionDTO *[]m.InstructionDTO) (*[]m.InstructionDTO, error) {
-	var err error
-
-	if _, err = s.repo.Find(entityID); err != nil {
-		return nil, errors.New("unable to find existing recipe. cannot update something that does not exist")
-	}
-
-	existingInstructions, err := s.repo.Find(entityID)
-	if err != nil {
-		return nil, err
-	}
-
-	if err = s.Delete(entityID); err != nil {
-		return nil, fmt.Errorf("an error occured deleting existing instructions %s", err.Error())
-	}
-
 	instructions := m.InstructionDTO{}.ConvertAllFromDTO(*instructionDTO)
-
-	// override any client-supplied entityID/type with the provided values
 	for i := range instructions {
+		instructions[i].ID = uuid.Nil // BeforeCreate assigns a new one
+		// override any client-supplied entityID/type with the provided values
 		instructions[i].EntityID = entityID
 		instructions[i].EntityType = "recipe"
 	}
 
-	instructionResponse, err := s.repo.Create(&instructions)
-	if err != nil {
-		err = fmt.Errorf("an error occured creating new instructions: %s", err.Error())
-
-		_, createErr := s.repo.Create(existingInstructions)
-		if createErr != nil {
-			err = fmt.Errorf("%s\nadditionally, an second error occured restoring previous instructions: %s",
-				err.Error(),
-				createErr.Error())
-			return nil, err
-		}
+	if err := s.repo.Replace(entityID, instructions); err != nil {
+		return nil, fmt.Errorf("an error occured updating instructions: %w", err)
 	}
 
-	instructionResponseDTO := m.Instruction{}.ConvertAllToDTO(*instructionResponse)
-	return &instructionResponseDTO, nil
+	updated := append([]m.InstructionDTO{}, m.Instruction{}.ConvertAllToDTO(instructions)...)
+	return &updated, nil
 }
 
 func (s InstructionService) Delete(recipeID uuid.UUID) error {

@@ -42,7 +42,7 @@ func authedContext(w *httptest.ResponseRecorder, req *http.Request) *gin.Context
 	return c
 }
 
-func (s *RecipeServiceMock) FindAll(pagination m.PaginationRequest, requesterID uuid.UUID, requesterGroups []string, scope m.RecipeListScope, sort string) (m.PaginatedResponse[m.RecipeDTO], error) {
+func (s *RecipeServiceMock) FindAll(pagination m.PaginationRequest, requesterID uuid.UUID, requesterGroups []string, scope m.RecipeListScope, filter m.RecipeFilter, sort string) (m.PaginatedResponse[m.RecipeDTO], error) {
 	switch recipe.Name {
 	case "findall":
 		return m.PaginatedResponse[m.RecipeDTO]{
@@ -1078,6 +1078,46 @@ func TestRecipeRestore(t *testing.T) {
 			if tt.wantBody != "" {
 				assert.Equal(t, tt.wantBody, string(body))
 			}
+		})
+	}
+}
+
+// filterRecorder records the filter GetAll passes on. Any other call panics.
+type filterRecorder struct {
+	RecipeService
+	got m.RecipeFilter
+}
+
+func (f *filterRecorder) FindAll(_ m.PaginationRequest, _ uuid.UUID, _ []string, _ m.RecipeListScope, filter m.RecipeFilter, _ string) (m.PaginatedResponse[m.RecipeDTO], error) {
+	f.got = filter
+	return m.PaginatedResponse[m.RecipeDTO]{}, nil
+}
+
+func TestRecipeGetAll_Filter(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	id := uuid.New()
+
+	tests := []struct {
+		name       string
+		query      string
+		want       m.RecipeFilter
+		wantStatus int
+	}{
+		{name: "none", wantStatus: http.StatusOK},
+		{name: "q and ids", query: "?q=%20pie%20&ids=" + id.String(), want: m.RecipeFilter{Query: "pie", IDs: []uuid.UUID{id}}, wantStatus: http.StatusOK},
+		{name: "invalid ids", query: "?ids=nope", wantStatus: http.StatusBadRequest},
+		{name: "empty ids is not everything", query: "?ids=", wantStatus: http.StatusBadRequest},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			service := &filterRecorder{}
+			w := httptest.NewRecorder()
+
+			NewHttpHandlers(service, &LoggerInterfaceMock{}).GetAll(authedContext(w, httptest.NewRequest(http.MethodGet, "/"+tt.query, nil)))
+
+			assert.Equal(t, tt.wantStatus, w.Code)
+			assert.Equal(t, tt.want, service.got)
 		})
 	}
 }

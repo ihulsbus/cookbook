@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
+	hh "github.com/ihulsbus/cookbook/shared/http"
 )
 
 func ImageService(ctx context.Context) {
@@ -47,7 +48,9 @@ func httpServer(ctx context.Context) {
 			// Resolve-then-authorize (DB lookup of the owning recipe) lives in
 			// HttpHandler since Find/Update/Delete only have an image id to start from.
 			adminReadImage := image.Group("")
-			adminReadImage.Use(c.OIDCModule.RequireRole("cookbook-admin"))
+			// ?entityIDs= is filtered per recipe in the handler, so anyone may
+			// use it; the full list is admin-only.
+			adminReadImage.Use(hh.WhenQuery("entityIDs", c.OIDCModule.RequireAuth(), c.OIDCModule.RequireRole("cookbook-admin")))
 			{
 				adminReadImage.GET("", c.HttpHandler.FindAll)
 			}

@@ -66,6 +66,8 @@ func (InstructionRepositoryMock) Delete(_ *[]m.Instruction) error {
 	}
 }
 
+func (InstructionRepositoryMock) Replace(uuid.UUID, []m.Instruction) error { return nil }
+
 func TestFindInstruction_OK(t *testing.T) {
 	s := NewInstructionService(&InstructionRepositoryMock{})
 
@@ -126,44 +128,55 @@ func TestCreateInstruction_Err(t *testing.T) {
 	assert.EqualError(t, err, "error")
 }
 
-func TestUpdateInstruction_OK(t *testing.T) {
-	s := NewInstructionService(&InstructionRepositoryMock{})
-
-	instruction.Description = "update"
-
-	var instructionDTOArr []m.InstructionDTO
-	instructionDTOArr = append(instructionDTOArr, instruction.ConvertToDTO())
-	result, err := s.Update(instruction.EntityID, &instructionDTOArr)
-
-	assert.NoError(t, err)
-	assert.IsType(t, &[]m.InstructionDTO{}, result)
+// replaceRecorder records what Update asks the repository to store.
+type replaceRecorder struct {
+	InstructionRepositoryMock
+	entityID uuid.UUID
+	stored   []m.Instruction
+	err      error
 }
 
-func TestUpdateInstruction_FindErr(t *testing.T) {
-	s := NewInstructionService(&InstructionRepositoryMock{})
-
-	instruction.Description = "error"
-
-	var instructionDTOArr []m.InstructionDTO
-	instructionDTOArr = append(instructionDTOArr, instruction.ConvertToDTO())
-	result, err := s.Update(instruction.EntityID, &instructionDTOArr)
-
-	assert.Error(t, err)
-	assert.IsType(t, &[]m.InstructionDTO{}, result)
-	assert.EqualError(t, err, "unable to find existing recipe. cannot update something that does not exist")
+func (r *replaceRecorder) Replace(entityID uuid.UUID, instructions []m.Instruction) error {
+	r.entityID, r.stored = entityID, instructions
+	return r.err
 }
 
-func TestUpdateInstruction_UpdateErr(t *testing.T) {
-	s := NewInstructionService(&InstructionRepositoryMock{})
+func TestUpdateInstruction(t *testing.T) {
+	t.Parallel()
 
-	instruction.Description = "find"
+	recipeID, clientID := uuid.New(), uuid.New()
 
-	var instructionDTOArr []m.InstructionDTO
-	instructionDTOArr = append(instructionDTOArr, instruction.ConvertToDTO())
-	_, err := s.Update(instruction.EntityID, &instructionDTOArr)
+	t.Run("replaces, owning the entity and dropping client IDs", func(t *testing.T) {
+		t.Parallel()
+		repo := &replaceRecorder{}
 
-	assert.Error(t, err)
-	assert.EqualError(t, err, "an error occured deleting existing instructions error")
+		got, err := NewInstructionService(repo).Update(recipeID, &[]m.InstructionDTO{
+			{ID: clientID, Sequence: 1, Description: "mix", EntityID: uuid.New(), EntityType: "other"},
+		})
+
+		assert.NoError(t, err)
+		assert.Len(t, *got, 1)
+		assert.Equal(t, recipeID, repo.entityID)
+		assert.Equal(t, uuid.Nil, repo.stored[0].ID)
+		assert.Equal(t, recipeID, repo.stored[0].EntityID)
+		assert.Equal(t, "recipe", repo.stored[0].EntityType)
+	})
+
+	t.Run("an empty list clears and is not null", func(t *testing.T) {
+		t.Parallel()
+		got, err := NewInstructionService(&replaceRecorder{}).Update(recipeID, &[]m.InstructionDTO{})
+
+		assert.NoError(t, err)
+		assert.NotNil(t, *got)
+		assert.Empty(t, *got)
+	})
+
+	t.Run("a failure is returned", func(t *testing.T) {
+		t.Parallel()
+		_, err := NewInstructionService(&replaceRecorder{err: errors.New("db down")}).Update(recipeID, &[]m.InstructionDTO{{Sequence: 1}})
+
+		assert.EqualError(t, err, "an error occured updating instructions: db down")
+	})
 }
 
 func TestDeleteInstruction_OK(t *testing.T) {

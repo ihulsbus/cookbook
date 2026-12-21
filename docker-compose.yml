@@ -252,6 +252,24 @@ services:
       timeout: 10s
       retries: 3
 
+  # Stateless: calls the other services on demand, so it depends on nothing at startup.
+  bff-service:
+    image: ghcr.io/ihulsbus/cookbook/bff-service:master
+    container_name: bff-service
+    volumes:
+      - ./docker/config/bff-service/config.yaml:/config/config.yaml:ro
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.bff-service.rule: "PathPrefix(`/api/v2/bff`)"
+      traefik.http.services.bff-service.loadbalancer.server.port: "8080"
+    networks:
+      - cookbook-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8080/health/live"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
 networks:
   cookbook-network:
     driver: bridge

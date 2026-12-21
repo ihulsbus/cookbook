@@ -10,6 +10,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -29,6 +30,7 @@ const (
 
 type imageService interface {
 	FindAll(pagination m.PaginationRequest) (m.PaginatedResponse[m.ImageDataDTO], error)
+	FindByEntities(entityType string, entityIDs []uuid.UUID) ([]m.ImageDataDTO, error)
 	Find(imageDTO m.ImageDataDTO) (m.ImageDataDTO, error)
 	Create(imageDTO m.ImageFileDTO) (m.ImageDataDTO, error)
 	Update(imageDTO m.ImageFileDTO) (m.ImageDataDTO, error)
@@ -39,6 +41,7 @@ type imageService interface {
 type recipeAuthorizer interface {
 	CanRead(ctx context.Context, principal *oidc.Principal, recipeID uuid.UUID) (bool, error)
 	CanWrite(ctx context.Context, principal *oidc.Principal, recipeID uuid.UUID) (bool, error)
+	FilterReadable(ctx context.Context, principal *oidc.Principal, recipeIDs []uuid.UUID) ([]uuid.UUID, error)
 }
 
 type HttpHandler struct {
@@ -99,9 +102,21 @@ func (h HttpHandler) checkRecipeAccess(ctx *gin.Context, principal *oidc.Princip
 	return true
 }
 
-// FindAll is admin-only (enforced at the router) since there's no cheap way to
-// filter the list against the recipe_access projection row by row.
+// FindAll serves GET /images. With ?entityIDs=a,b,c&entityType=recipe (the
+// default type) it returns the images of those entities to any caller,
+// silently leaving out recipes they may not read. Without entityIDs it lists
+// all images, which the router restricts to admins.
 func (h HttpHandler) FindAll(ctx *gin.Context) {
+	ids, isBatch, err := hh.ParseIDList(ctx, "entityIDs", hh.MaxBatchIDs)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if isBatch {
+		h.findByEntities(ctx, normalizeEntityType(ctx.DefaultQuery("entityType", entityTypeRecipe)), ids)
+		return
+	}
+
 	pagination, err := hh.ParsePagination(ctx)
 	if err != nil {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -115,6 +130,40 @@ func (h HttpHandler) FindAll(ctx *gin.Context) {
 	}
 
 	ctx.JSON(http.StatusOK, imageDTO)
+}
+
+func (h HttpHandler) findByEntities(ctx *gin.Context, entityType string, ids []uuid.UUID) {
+	principal, ok := h.principal(ctx)
+	if !ok {
+		return
+	}
+
+	if entityType == entityTypeRecipe {
+		var err error
+		ids, err = h.authorizer.FilterReadable(ctx.Request.Context(), principal, ids)
+		if err != nil {
+			ctx.JSON(http.StatusInternalServerError, gin.H{"error": "authorization check failed"})
+			return
+		}
+	}
+
+	var images []m.ImageDataDTO
+	if len(ids) > 0 {
+		var err error
+		images, err = h.imageService.FindByEntities(entityType, ids)
+		if err != nil {
+			ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+	}
+
+	ctx.JSON(http.StatusOK, m.SinglePage(images))
+}
+
+// normalizeEntityType makes "Recipe" mean "recipe". Without it, a different
+// spelling would skip checkRecipeAccess, which only guards "recipe".
+func normalizeEntityType(entityType string) string {
+	return strings.ToLower(strings.TrimSpace(entityType))
 }
 
 func (h HttpHandler) Find(ctx *gin.Context) {
@@ -161,7 +210,7 @@ func (h HttpHandler) SearchByRecipe(ctx *gin.Context) {
 	var imageDTO m.ImageDataDTO
 	var err error
 
-	imageDTO.EntityType = ctx.Query("entityType")
+	imageDTO.EntityType = normalizeEntityType(ctx.Query("entityType"))
 	imageDTO.EntityID, err = uuid.Parse(ctx.Query("id"))
 	if err != nil {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid image ID"})
@@ -205,7 +254,7 @@ func (h HttpHandler) Create(ctx *gin.Context) {
 		return
 	}
 
-	imageFileDTO.EntityType = ctx.Param("entityType")
+	imageFileDTO.EntityType = normalizeEntityType(ctx.Param("entityType"))
 	if imageFileDTO.EntityType == "" {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "entityType is required"})
 		return

@@ -462,3 +462,43 @@ func TestUnitDelete_InUseConflict(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, resp.StatusCode)
 	assert.JSONEq(t, `{"error":"unit is used by 2 recipe(s)","recipe_count":2}`, string(body))
 }
+
+// batchFailID makes the mock's FindByIDs fail.
+var batchFailID = uuid.New()
+
+func (s *UnitServiceMock) FindByIDs(ids []uuid.UUID) ([]m.UnitDTO, error) {
+	if ids[0] == batchFailID {
+		return nil, errors.New("error")
+	}
+	return []m.UnitDTO{{ID: ids[0]}}, nil
+}
+
+func TestUnitGetAll_Batch(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	id := uuid.New()
+
+	tests := []struct {
+		name       string
+		ids        string
+		wantStatus int
+		wantBody   string
+	}{
+		{name: "returns the requested ones", ids: id.String(), wantStatus: http.StatusOK, wantBody: id.String()},
+		{name: "rejects an invalid ID", ids: "nope", wantStatus: http.StatusBadRequest, wantBody: "ids contains an invalid ID"},
+		{name: "reports a service failure", ids: batchFailID.String(), wantStatus: http.StatusInternalServerError, wantBody: "error"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := NewUnitHandlers(&UnitServiceMock{}, nil)
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			c.Request = httptest.NewRequest(http.MethodGet, "/?ids="+tt.ids, nil)
+
+			h.GetAll(c)
+
+			assert.Equal(t, tt.wantStatus, w.Code)
+			assert.Contains(t, w.Body.String(), tt.wantBody)
+		})
+	}
+}

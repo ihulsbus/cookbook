@@ -4,7 +4,7 @@ This project uses Go workspaces to manage shared modules across microservices, p
 
 ## Overview
 
-The Cookbook project is organized as a Go workspace monorepo with 7 microservices and 9 shared modules. This approach allows you to work on all services simultaneously without needing to publish or version shared code during development.
+The Cookbook project is organized as a Go workspace monorepo with a microservice per directory and a set of shared modules. This approach allows you to work on all services simultaneously without needing to publish or version shared code during development.
 
 ## Structure
 
@@ -42,6 +42,11 @@ cookbook/
 │   ├── go.mod
 │   ├── go.sum
 │   └── cmd/main.go
+│
+├── bff-service/                    # Aggregated endpoints for the frontend
+│   ├── go.mod
+│   ├── go.sum
+│   └── cmd/bff-service/main.go
 │
 ├── notification-service/           # In development
 │   ├── go.mod
@@ -95,6 +100,7 @@ use (
     ./notification-service
     ./recipe-service
     ./search-service
+    ./bff-service
     ./shared/cache
     ./shared/healthchecks
     ./shared/http

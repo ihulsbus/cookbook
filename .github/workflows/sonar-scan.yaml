@@ -5,6 +5,7 @@ on:
     branches:
       - '**'
     paths: &paths
+      - 'bff-service/**'
       - 'image-service/**'
       - 'ingredient-service/**'
       - 'instruction-service/**'

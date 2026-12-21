@@ -292,3 +292,20 @@ func TestUnitDelete_Err(t *testing.T) {
 	assert.Error(t, err)
 	assert.EqualError(t, err, "error")
 }
+
+func TestUnitFindByIDs(t *testing.T) {
+	db, mock := newMockDatabase(t)
+	r := NewUnitRepository(db)
+	a, b := uuid.New(), uuid.New()
+
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "units" WHERE id IN ($1,$2)`)).
+		WithArgs(a, b).
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(b))
+
+	got, err := r.FindByIDs([]uuid.UUID{a, b})
+
+	assert.NoError(t, err)
+	assert.Len(t, got, 1)
+	assert.Equal(t, b, got[0].ID)
+	assert.NoError(t, mock.ExpectationsWereMet())
+}

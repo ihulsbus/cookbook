@@ -82,7 +82,7 @@ type MetadataSearchResult struct {
 	TagIDs            []uuid.UUID `json:"tag_ids,omitempty"`
 	DifficultyLevelID uuid.UUID   `json:"difficulty_level_id,omitempty"`
 	CuisineTypeID     uuid.UUID   `json:"cuisine_type_id,omitempty"`
-	PreparationTimeID uuid.UUID   `json:"preparation_time_id,omitempty"`
+	PreparationTime   int         `json:"preparation_time,omitempty"` // in minutes
 }
 
 type MetadataSearchResultDTO struct {
@@ -90,7 +90,7 @@ type MetadataSearchResultDTO struct {
 	CategoryIDs       []uuid.UUID `json:"category_ids"`
 	TagIDs            []uuid.UUID `json:"tag_ids"`
 	DifficultyLevelID uuid.UUID   `json:"difficulty_level"`
-	PreparationTimeID uuid.UUID   `json:"preparation_time"`
+	PreparationTime   int         `json:"preparation_time"` // in minutes
 	CuisineTypeID     uuid.UUID   `json:"cuisine_type"`
 }
 
@@ -100,7 +100,7 @@ func (s MetadataSearchResult) ConvertToDTO() MetadataSearchResultDTO {
 		CategoryIDs:       s.CategoryIDs,
 		TagIDs:            s.TagIDs,
 		DifficultyLevelID: s.DifficultyLevelID,
-		PreparationTimeID: s.PreparationTimeID,
+		PreparationTime:   s.PreparationTime,
 		CuisineTypeID:     s.CuisineTypeID,
 	}
 }

@@ -85,11 +85,14 @@ func (h *Handlers) Startup(ctx *gin.Context) {
 	checks := make(map[string]string)
 	overallStatus := "UP"
 
-	if err := h.checkDatabase(); err != nil {
-		checks["database"] = "DOWN: " + err.Error()
-		overallStatus = "DOWN"
-	} else {
-		checks["database"] = "UP"
+	// Services without a database (nil db) have nothing to wait for.
+	if h.db != nil {
+		if err := h.checkDatabase(); err != nil {
+			checks["database"] = "DOWN: " + err.Error()
+			overallStatus = "DOWN"
+		} else {
+			checks["database"] = "UP"
+		}
 	}
 
 	statusCode := http.StatusOK

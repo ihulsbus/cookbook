@@ -62,7 +62,7 @@ var (
 type RecipeRepositoryMock struct{}
 type LoggerMock struct{}
 
-func (RecipeRepositoryMock) FindAll(pagination m.PaginationRequest, requesterID uuid.UUID, requesterGroups []string, scope m.RecipeListScope, sortColumn string, sortDirection string) ([]m.Recipe, int64, error) {
+func (RecipeRepositoryMock) FindAll(pagination m.PaginationRequest, requesterID uuid.UUID, requesterGroups []string, scope m.RecipeListScope, filter m.RecipeFilter, sortColumn string, sortDirection string) ([]m.Recipe, int64, error) {
 	switch findAllRecipe.Name {
 	case "findall":
 		return []m.Recipe{recipe}, 1, nil
@@ -184,7 +184,7 @@ func TestRecipeFindAll_OK(t *testing.T) {
 
 	findAllRecipe.Name = "findall"
 
-	result, err := s.FindAll(m.NormalizePagination(1, 25), ownerID, nil, m.ScopeAll, "")
+	result, err := s.FindAll(m.NormalizePagination(1, 25), ownerID, nil, m.ScopeAll, m.RecipeFilter{}, "")
 
 	assert.NoError(t, err)
 	assert.IsType(t, m.PaginatedResponse[m.RecipeDTO]{}, result)
@@ -196,7 +196,7 @@ func TestRecipeFindAll_Err(t *testing.T) {
 
 	findAllRecipe.Name = "error"
 
-	result, err := s.FindAll(m.NormalizePagination(1, 25), ownerID, nil, m.ScopeAll, "")
+	result, err := s.FindAll(m.NormalizePagination(1, 25), ownerID, nil, m.ScopeAll, m.RecipeFilter{}, "")
 
 	assert.Error(t, err)
 	assert.IsType(t, m.PaginatedResponse[m.RecipeDTO]{}, result)
@@ -208,7 +208,7 @@ func TestRecipeFindAll_NotFound(t *testing.T) {
 
 	findAllRecipe.Name = "notfound"
 
-	result, err := s.FindAll(m.NormalizePagination(1, 25), ownerID, nil, m.ScopeAll, "")
+	result, err := s.FindAll(m.NormalizePagination(1, 25), ownerID, nil, m.ScopeAll, m.RecipeFilter{}, "")
 
 	assert.Error(t, err)
 	assert.IsType(t, m.PaginatedResponse[m.RecipeDTO]{}, result)
@@ -222,7 +222,7 @@ func TestRecipeFindAll_EmptyScopeDefaultsToAll(t *testing.T) {
 
 	findAllRecipe.Name = "findall"
 
-	result, err := s.FindAll(m.NormalizePagination(1, 25), ownerID, nil, "", "")
+	result, err := s.FindAll(m.NormalizePagination(1, 25), ownerID, nil, "", m.RecipeFilter{}, "")
 
 	assert.NoError(t, err)
 	assert.IsType(t, m.PaginatedResponse[m.RecipeDTO]{}, result)
@@ -237,7 +237,7 @@ func TestRecipeFindAll_EmptySortLeavesOrderingUnspecified(t *testing.T) {
 
 	findAllRecipe.Name = "findall"
 
-	result, err := s.FindAll(m.NormalizePagination(1, 25), ownerID, nil, m.ScopeAll, "")
+	result, err := s.FindAll(m.NormalizePagination(1, 25), ownerID, nil, m.ScopeAll, m.RecipeFilter{}, "")
 
 	assert.NoError(t, err)
 	assert.Len(t, result.Data, 1)
@@ -251,7 +251,7 @@ func TestRecipeFindAll_ValidSort(t *testing.T) {
 			s := NewRecipeService(&RecipeRepositoryMock{}, &LoggerMock{})
 			findAllRecipe.Name = "findall"
 
-			result, err := s.FindAll(m.NormalizePagination(1, 25), ownerID, nil, m.ScopeAll, sort)
+			result, err := s.FindAll(m.NormalizePagination(1, 25), ownerID, nil, m.ScopeAll, m.RecipeFilter{}, sort)
 
 			assert.NoError(t, err)
 			assert.Len(t, result.Data, 1)
@@ -267,7 +267,7 @@ func TestRecipeFindAll_InvalidSort(t *testing.T) {
 		t.Run(sort, func(t *testing.T) {
 			s := NewRecipeService(&RecipeRepositoryMock{}, &LoggerMock{})
 
-			_, err := s.FindAll(m.NormalizePagination(1, 25), ownerID, nil, m.ScopeAll, sort)
+			_, err := s.FindAll(m.NormalizePagination(1, 25), ownerID, nil, m.ScopeAll, m.RecipeFilter{}, sort)
 
 			assert.EqualError(t, err, "invalid sort")
 		})
@@ -277,7 +277,7 @@ func TestRecipeFindAll_InvalidSort(t *testing.T) {
 func TestRecipeFindAll_InvalidScope(t *testing.T) {
 	s := NewRecipeService(&RecipeRepositoryMock{}, &LoggerMock{})
 
-	result, err := s.FindAll(m.NormalizePagination(1, 25), ownerID, nil, "nonsense", "")
+	result, err := s.FindAll(m.NormalizePagination(1, 25), ownerID, nil, "nonsense", m.RecipeFilter{}, "")
 
 	assert.Error(t, err)
 	assert.IsType(t, m.PaginatedResponse[m.RecipeDTO]{}, result)
@@ -1085,7 +1085,7 @@ func TestGetAccessState_SharesErr(t *testing.T) {
 	assert.EqualError(t, err, "internal server error")
 }
 
-func (RecipeRepositoryMock) FindAllTrashed(pagination m.PaginationRequest, ownerID uuid.UUID, cutoff time.Time, sortColumn string, sortDirection string) ([]m.Recipe, int64, error) {
+func (RecipeRepositoryMock) FindAllTrashed(pagination m.PaginationRequest, ownerID uuid.UUID, cutoff time.Time, filter m.RecipeFilter, sortColumn string, sortDirection string) ([]m.Recipe, int64, error) {
 	return nil, 0, nil
 }
 

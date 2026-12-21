@@ -15,6 +15,7 @@ import (
 
 type UnitService interface {
 	FindAll(pagination models.PaginationRequest) (models.PaginatedResponse[models.UnitDTO], error)
+	FindByIDs(ids []uuid.UUID) ([]models.UnitDTO, error)
 	FindSingle(unitDTO models.UnitDTO) (models.UnitDTO, error)
 	Create(unitDTO models.UnitDTO) (models.UnitDTO, error)
 	Update(unitDTO models.UnitDTO) (models.UnitDTO, error)
@@ -33,7 +34,24 @@ func NewUnitHandlers(units UnitService, logger m.LoggerInterface) *UnitHandlers 
 	}
 }
 
+// GetAll serves GET /unit: a page of the catalog, or with ?ids=a,b,c exactly
+// those units, unpaged. Unknown IDs are left out.
 func (h UnitHandlers) GetAll(ctx *gin.Context) {
+	ids, isBatch, err := hh.ParseIDList(ctx, "ids", hh.MaxBatchIDs)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if isBatch {
+		units, err := h.unitService.FindByIDs(ids)
+		if err != nil {
+			ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		ctx.JSON(http.StatusOK, models.SinglePage(units))
+		return
+	}
+
 	pagination, err := hh.ParsePagination(ctx)
 	if err != nil {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})

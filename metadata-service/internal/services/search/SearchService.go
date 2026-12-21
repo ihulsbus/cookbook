@@ -1,13 +1,13 @@
 package services
 
 import (
-	"github.com/google/uuid"
 	m "github.com/ihulsbus/cookbook/shared/models"
+	"github.com/ihulsbus/cookbook/shared/oidc"
 )
 
 type SearchRepository interface {
-	GetAllRecipeMetadata(requesterID uuid.UUID) (*[]m.MetadataSearchResult, error)
-	SearchMetadata(request m.MetadataSearchRequest, requesterID uuid.UUID) ([]m.MetadataSearchResult, error)
+	GetAllRecipeMetadata(requester *oidc.Principal) (*[]m.MetadataSearchResult, error)
+	SearchMetadata(request m.MetadataSearchRequest, requester *oidc.Principal) ([]m.MetadataSearchResult, error)
 }
 
 type SearchService struct {
@@ -20,8 +20,8 @@ func NewSearchService(repo SearchRepository) *SearchService {
 	}
 }
 
-func (s SearchService) GetAllRecipeMetadata(requesterID uuid.UUID) (*[]m.MetadataSearchResultDTO, error) {
-	results, err := s.repo.GetAllRecipeMetadata(requesterID)
+func (s SearchService) GetAllRecipeMetadata(requester *oidc.Principal) (*[]m.MetadataSearchResultDTO, error) {
+	results, err := s.repo.GetAllRecipeMetadata(requester)
 	if err != nil {
 		return nil, err
 	}
@@ -30,7 +30,7 @@ func (s SearchService) GetAllRecipeMetadata(requesterID uuid.UUID) (*[]m.Metadat
 	return &resultsDTO, nil
 }
 
-func (s SearchService) SearchMetadata(searchRequestDTO m.MetadataSearchRequestDTO, requesterID uuid.UUID) ([]m.MetadataSearchResultDTO, error) {
+func (s SearchService) SearchMetadata(searchRequestDTO m.MetadataSearchRequestDTO, requester *oidc.Principal) ([]m.MetadataSearchResultDTO, error) {
 	var searchRequest m.MetadataSearchRequest = m.MetadataSearchRequest{
 		CategoryID:        &searchRequestDTO.CategoryID,
 		TagID:             &searchRequestDTO.TagID,
@@ -46,7 +46,7 @@ func (s SearchService) SearchMetadata(searchRequestDTO m.MetadataSearchRequestDT
 		searchRequest.MaxPrepTime = searchRequestDTO.MaxPrepTime
 	}
 
-	results, err := s.repo.SearchMetadata(searchRequest, requesterID)
+	results, err := s.repo.SearchMetadata(searchRequest, requester)
 	if err != nil {
 		return nil, err
 	}

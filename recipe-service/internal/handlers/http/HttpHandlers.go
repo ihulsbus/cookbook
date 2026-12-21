@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"net/http"
+	"strings"
 
 	m "github.com/ihulsbus/cookbook/shared/models"
 
@@ -13,7 +14,7 @@ import (
 )
 
 type RecipeService interface {
-	FindAll(pagination models.PaginationRequest, requesterID uuid.UUID, requesterGroups []string, scope models.RecipeListScope, sort string) (models.PaginatedResponse[models.RecipeDTO], error)
+	FindAll(pagination models.PaginationRequest, requesterID uuid.UUID, requesterGroups []string, scope models.RecipeListScope, filter models.RecipeFilter, sort string) (models.PaginatedResponse[models.RecipeDTO], error)
 	FindSingle(recipe models.RecipeDTO, requesterID uuid.UUID, requesterGroups []string) (models.RecipeDTO, error)
 	Create(recipe models.RecipeDTO, ownerID uuid.UUID) (models.RecipeDTO, error)
 	Update(recipe models.RecipeDTO, requesterID uuid.UUID, requesterGroups []string) (models.RecipeDTO, error)
@@ -66,7 +67,9 @@ func (h HttpHandlers) principalID(ctx *gin.Context) (uuid.UUID, bool) {
 }
 
 // GetAll serves GET /recipe. ?scope=mine|shared|all narrows the result;
-// omitted defaults to "all" (owned + public). ?sort=created_at:desc orders
+// omitted defaults to "all" (owned + public). ?q= matches part of the name and
+// ?ids=a,b,c keeps only those recipes; both combine with the scope, so
+// neither reveals a recipe the caller could not list anyway. ?sort=created_at:desc orders
 // the result; omitted leaves ordering unspecified.
 func (h HttpHandlers) GetAll(ctx *gin.Context) {
 	requesterID, requesterGroups, ok := h.principal(ctx)
@@ -80,10 +83,17 @@ func (h HttpHandlers) GetAll(ctx *gin.Context) {
 		return
 	}
 
+	ids, _, err := hh.ParseIDList(ctx, "ids", hh.MaxFilterIDs)
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
 	scope := models.RecipeListScope(ctx.Query("scope"))
+	filter := models.RecipeFilter{Query: strings.TrimSpace(ctx.Query("q")), IDs: ids}
 	sort := ctx.Query("sort")
 
-	recipeDTO, err := h.recipeService.FindAll(pagination, requesterID, requesterGroups, scope, sort)
+	recipeDTO, err := h.recipeService.FindAll(pagination, requesterID, requesterGroups, scope, filter, sort)
 	if err != nil {
 		switch err.Error() {
 		case "invalid scope", "invalid sort":

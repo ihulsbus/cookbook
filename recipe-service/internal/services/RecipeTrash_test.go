@@ -53,7 +53,7 @@ func (f *trashRepoFake) Restore(recipe m.Recipe, cutoff time.Time, buildOutbox f
 	return recipe, nil
 }
 
-func (f *trashRepoFake) FindAllTrashed(pagination m.PaginationRequest, ownerID uuid.UUID, cutoff time.Time, sortColumn string, sortDirection string) ([]m.Recipe, int64, error) {
+func (f *trashRepoFake) FindAllTrashed(pagination m.PaginationRequest, ownerID uuid.UUID, cutoff time.Time, filter m.RecipeFilter, sortColumn string, sortDirection string) ([]m.Recipe, int64, error) {
 	f.gotCutoff = cutoff
 	return f.trashList, int64(len(f.trashList)), nil
 }
@@ -148,7 +148,7 @@ func TestRecipeFindAll_TrashScope(t *testing.T) {
 	repo := &trashRepoFake{trashList: []m.Recipe{deleted}}
 	s := newTrashService(repo)
 
-	got, err := s.FindAll(m.NormalizePagination(1, 25), owner, nil, m.ScopeTrash, "")
+	got, err := s.FindAll(m.NormalizePagination(1, 25), owner, nil, m.ScopeTrash, m.RecipeFilter{}, "")
 
 	require.NoError(t, err)
 	require.Len(t, got.Data, 1)

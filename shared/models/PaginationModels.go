@@ -58,3 +58,15 @@ func NewPaginationMetadata(page int, limit int, total int64) PaginationMetadata 
 func (p PaginationRequest) Offset() int {
 	return (p.Page - 1) * p.Limit
 }
+
+// SinglePage wraps a complete, unpaged result (e.g. a batch lookup by ID) in
+// the same envelope as a paginated list. Data is never null in JSON.
+func SinglePage[T any](data []T) PaginatedResponse[T] {
+	if data == nil {
+		data = []T{}
+	}
+	return PaginatedResponse[T]{
+		Data:       data,
+		Pagination: NewPaginationMetadata(1, len(data), int64(len(data))),
+	}
+}

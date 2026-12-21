@@ -26,7 +26,7 @@ func NewInstructionRepository(db *gorm.DB) *InstructionRepository {
 func (r InstructionRepository) Find(entityID uuid.UUID) (*[]m.Instruction, error) {
 	var instruction []m.Instruction
 
-	result := r.db.Find(&instruction, "entity_id = ?", entityID)
+	result := r.db.Order("sequence").Find(&instruction, "entity_id = ?", entityID)
 	if result.Error != nil {
 		if errors.Is(result.Error, gorm.ErrRecordNotFound) {
 			return nil, errors.New("not found")
@@ -57,6 +57,20 @@ func (r InstructionRepository) Create(instruction *[]m.Instruction) (*[]m.Instru
 	}
 
 	return instruction, nil
+}
+
+// Replace makes instructions the complete set for entityID, whatever was there
+// before, in one transaction. An empty set just clears the entity.
+func (r InstructionRepository) Replace(entityID uuid.UUID, instructions []m.Instruction) error {
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("entity_id = ?", entityID).Delete(&m.Instruction{}).Error; err != nil {
+			return err
+		}
+		if len(instructions) == 0 {
+			return nil // GORM rejects inserting an empty slice
+		}
+		return tx.Create(&instructions).Error
+	})
 }
 
 func (r InstructionRepository) Delete(instruction *[]m.Instruction) error {

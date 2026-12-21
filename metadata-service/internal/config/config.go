@@ -157,7 +157,7 @@ func init() {
 	DifficultyLevelHandlers = dh.NewDifficultyLevelHandlers(DifficultyLevelService, Logger)
 	SearchHandlers = sh.NewSearchHandlers(SearchService, Logger)
 	TagHandlers = th.NewTagHandlers(TagService, Logger)
-	MetadataHandlers = mh.NewMetadataHandlers(MetadataService, Logger)
+	MetadataHandlers = mh.NewMetadataHandlers(MetadataService, Authorizer, Logger)
 	PreparationTimeHandler = ph.NewPreparationTimeHandlers(PreparationTimeService, Logger)
 	HealthHandler = healthh.NewHealthHandlers(DatabaseClient, Logger)
 }

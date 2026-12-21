@@ -369,3 +369,24 @@ func TestDeleteImage_DeleteErr(t *testing.T) {
 	assert.Error(t, err)
 	assert.EqualError(t, err, "error")
 }
+
+func (i databaseRepositoryMock) FindByEntities(entityType string, entityIDs []uuid.UUID) ([]m.ImageData, error) {
+	if entityType == "findFail" {
+		return nil, errors.New("error")
+	}
+	return []m.ImageData{{ID: uuid.New(), EntityType: entityType, EntityID: entityIDs[0]}}, nil
+}
+
+func TestImageFindByEntities(t *testing.T) {
+	s := NewImageService(databaseRepositoryMock{}, rabbitmqRepositoryMock{}, s3RepositoryMock{}, LoggerInterfaceMock{})
+	ids := []uuid.UUID{uuid.New()}
+
+	got, err := s.FindByEntities("recipe", ids)
+	assert.NoError(t, err)
+	assert.Len(t, got, 1)
+	assert.Equal(t, ids[0], got[0].EntityID)
+	assert.Equal(t, "https://example.com/signed", got[0].URL)
+
+	_, err = s.FindByEntities("findFail", ids)
+	assert.EqualError(t, err, "internal server error")
+}

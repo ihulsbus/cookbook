@@ -60,7 +60,7 @@ func (r *MetadataRepository) Query(ctx context.Context, req m.SearchRequest, tok
 			CategoryIDs:       dto.CategoryIDs,
 			TagIDs:            dto.TagIDs,
 			DifficultyLevelID: dto.DifficultyLevelID,
-			PreparationTimeID: dto.PreparationTimeID,
+			PreparationTime:   dto.PreparationTime,
 			CuisineTypeID:     dto.CuisineTypeID,
 		})
 	}

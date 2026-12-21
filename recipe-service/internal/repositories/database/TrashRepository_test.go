@@ -37,7 +37,7 @@ func TestRecipeFindAllTrashed_OK(t *testing.T) {
 		WithArgs(recipe.OwnerID, trashCutoff, 25).
 		WillReturnRows(recipeRows().AddRow(recipe.ID, recipe.Name, recipe.OwnerID, recipe.Visibility, deletedAt))
 
-	data, total, err := r.FindAllTrashed(models.NormalizePagination(1, 25), recipe.OwnerID, trashCutoff, "", "")
+	data, total, err := r.FindAllTrashed(models.NormalizePagination(1, 25), recipe.OwnerID, trashCutoff, models.RecipeFilter{}, "", "")
 
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), total)

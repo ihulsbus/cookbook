@@ -134,7 +134,7 @@ func TestImageFind_OK(t *testing.T) {
 	db, mock := newMockDatabase(t)
 	r := NewDatabaseRepository(db)
 
-	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "images" WHERE "images"."deleted_at" IS NULL AND "images"."id" = $1 ORDER BY "images"."id" LIMIT $2`)).
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "images" WHERE ("images"."id" = $1 AND "images"."entity_type" = $2 AND "images"."entity_id" = $3) AND "images"."deleted_at" IS NULL ORDER BY "images"."id" LIMIT $4`)).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "entity_type", "entity_id", "size", "type"}).
 			AddRow(
 				image.ID,
@@ -154,7 +154,7 @@ func TestImageFind_NotFoundErr(t *testing.T) {
 	db, mock := newMockDatabase(t)
 	r := NewDatabaseRepository(db)
 
-	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "images" WHERE "images"."deleted_at" IS NULL AND "images"."id" = $1 ORDER BY "images"."id" LIMIT $2`)).
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "images" WHERE ("images"."id" = $1 AND "images"."entity_type" = $2 AND "images"."entity_id" = $3) AND "images"."deleted_at" IS NULL ORDER BY "images"."id" LIMIT $4`)).
 		WillReturnRows(&sqlmock.Rows{})
 
 	result, err := r.Find(image)
@@ -168,7 +168,7 @@ func TestImageFind_Err(t *testing.T) {
 	db, mock := newMockDatabase(t)
 	r := NewDatabaseRepository(db)
 
-	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "images" WHERE "images"."deleted_at" IS NULL AND "images"."id" = $1 ORDER BY "images"."id" LIMIT $2`)).
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "images" WHERE ("images"."id" = $1 AND "images"."entity_type" = $2 AND "images"."entity_id" = $3) AND "images"."deleted_at" IS NULL ORDER BY "images"."id" LIMIT $4`)).
 		WillReturnError(errors.New("error"))
 
 	result, err := r.Find(image)
@@ -308,4 +308,44 @@ func TestImageDelete_Err(t *testing.T) {
 
 	assert.Error(t, err)
 	assert.EqualError(t, err, "error")
+}
+
+// Looking an image up by entity must filter on that entity: it used to return
+// whichever image came first in the table.
+func TestImageFind_ByEntity(t *testing.T) {
+	db, mock := newMockDatabase(t)
+
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "images" WHERE ("images"."entity_type" = $1 AND "images"."entity_id" = $2) AND "images"."deleted_at" IS NULL ORDER BY "images"."id" LIMIT $3`)).
+		WithArgs(image.EntityType, image.EntityID, 1).
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(image.ID))
+
+	got, err := NewDatabaseRepository(db).Find(m.ImageData{EntityType: image.EntityType, EntityID: image.EntityID})
+
+	assert.NoError(t, err)
+	assert.Equal(t, image.ID, got.ID)
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestImageFind_NothingToFilterOn(t *testing.T) {
+	db, mock := newMockDatabase(t)
+
+	_, err := NewDatabaseRepository(db).Find(m.ImageData{EntityType: "recipe"})
+
+	assert.EqualError(t, err, "not found")
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestImageFindByEntities(t *testing.T) {
+	db, mock := newMockDatabase(t)
+	a, b := uuid.New(), uuid.New()
+
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "images" WHERE (entity_type = $1 AND entity_id IN ($2,$3)) AND "images"."deleted_at" IS NULL ORDER BY id`)).
+		WithArgs("recipe", a, b).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "entity_id"}).AddRow(uuid.New(), a))
+
+	got, err := NewDatabaseRepository(db).FindByEntities("recipe", []uuid.UUID{a, b})
+
+	assert.NoError(t, err)
+	assert.Len(t, got, 1)
+	assert.NoError(t, mock.ExpectationsWereMet())
 }

@@ -37,9 +37,28 @@ func (r DatabaseRepository) FindAll(pagination m.PaginationRequest) ([]m.ImageDa
 	return images, total, nil
 }
 
-func (r DatabaseRepository) Find(image m.ImageData) (m.ImageData, error) {
+// FindByEntities returns every image of the given entities, oldest first.
+func (r DatabaseRepository) FindByEntities(entityType string, entityIDs []uuid.UUID) ([]m.ImageData, error) {
+	var images []m.ImageData
+	err := r.db.
+		Where("entity_type = ? AND entity_id IN ?", entityType, entityIDs).
+		Order("id").
+		Find(&images).Error
+	return images, err
+}
 
-	result := r.db.First(&image)
+// Find returns the oldest image matching every ID, EntityType and EntityID
+// set on filter. A filter with neither an ID nor an EntityID finds nothing.
+func (r DatabaseRepository) Find(filter m.ImageData) (m.ImageData, error) {
+	if filter.ID == uuid.Nil && filter.EntityID == uuid.Nil {
+		return m.ImageData{}, errors.New("not found")
+	}
+
+	// First(&filter) would only use the primary key and ignore the entity.
+	var image m.ImageData
+	result := r.db.
+		Where(&m.ImageData{ID: filter.ID, EntityType: filter.EntityType, EntityID: filter.EntityID}).
+		First(&image)
 	if result.Error != nil {
 		if errors.Is(result.Error, gorm.ErrRecordNotFound) {
 			return m.ImageData{}, errors.New("not found")

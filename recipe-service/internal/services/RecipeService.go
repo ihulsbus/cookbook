@@ -11,7 +11,7 @@ import (
 )
 
 type RecipeRepository interface {
-	FindAll(pagination m.PaginationRequest, requesterID uuid.UUID, requesterGroups []string, scope m.RecipeListScope, sortColumn string, sortDirection string) ([]m.Recipe, int64, error)
+	FindAll(pagination m.PaginationRequest, requesterID uuid.UUID, requesterGroups []string, scope m.RecipeListScope, filter m.RecipeFilter, sortColumn string, sortDirection string) ([]m.Recipe, int64, error)
 	FindSingle(recipe m.Recipe) (m.Recipe, error)
 	FindShares(recipeID uuid.UUID) ([]m.RecipeShare, error)
 	Create(recipe m.Recipe, outbox rmq.OutboxEvent) (m.Recipe, error)
@@ -20,7 +20,7 @@ type RecipeRepository interface {
 	UpsertShare(share m.RecipeShare, buildOutbox func(shares []m.RecipeShare) (rmq.OutboxEvent, error)) error
 	DeleteShare(recipeID uuid.UUID, targetType m.ShareTargetType, targetID string, buildOutbox func(shares []m.RecipeShare) (rmq.OutboxEvent, error)) error
 	UpdateVisibility(recipe m.Recipe, buildOutbox func(shares []m.RecipeShare) (rmq.OutboxEvent, error)) (m.Recipe, error)
-	FindAllTrashed(pagination m.PaginationRequest, ownerID uuid.UUID, cutoff time.Time, sortColumn, sortDirection string) ([]m.Recipe, int64, error)
+	FindAllTrashed(pagination m.PaginationRequest, ownerID uuid.UUID, cutoff time.Time, filter m.RecipeFilter, sortColumn, sortDirection string) ([]m.Recipe, int64, error)
 	FindTrashed(recipeID uuid.UUID) (m.Recipe, error)
 	Restore(recipe m.Recipe, cutoff time.Time, buildOutbox func(shares []m.RecipeShare) (rmq.OutboxEvent, error)) (m.Recipe, error)
 	PurgeExpired(cutoff time.Time, limit int, buildOutbox func(m.Recipe) (rmq.OutboxEvent, error)) (int, error)
@@ -85,10 +85,10 @@ func (s RecipeService) trashCutoff() time.Time {
 }
 
 // FindAll gets all recipes visible to requesterID, narrowed by scope
-// (?scope=mine|shared|all) and ordered by sort (?sort=created_at:desc).
+// (?scope=mine|shared|all) and filter (?q=, ?ids=) and ordered by sort (?sort=created_at:desc).
 // requesterGroups is only consulted for ScopeShared, to also surface
 // recipes shared with a group requesterID belongs to.
-func (s RecipeService) FindAll(pagination m.PaginationRequest, requesterID uuid.UUID, requesterGroups []string, scope m.RecipeListScope, sort string) (m.PaginatedResponse[m.RecipeDTO], error) {
+func (s RecipeService) FindAll(pagination m.PaginationRequest, requesterID uuid.UUID, requesterGroups []string, scope m.RecipeListScope, filter m.RecipeFilter, sort string) (m.PaginatedResponse[m.RecipeDTO], error) {
 	if scope == "" {
 		scope = m.ScopeAll
 	} else if !scope.Valid() {
@@ -101,10 +101,10 @@ func (s RecipeService) FindAll(pagination m.PaginationRequest, requesterID uuid.
 	}
 
 	if scope == m.ScopeTrash {
-		return s.findAllTrashed(pagination, requesterID, sortColumn, sortDirection)
+		return s.findAllTrashed(pagination, requesterID, filter, sortColumn, sortDirection)
 	}
 
-	recipes, total, err := s.recipe.FindAll(pagination, requesterID, requesterGroups, scope, sortColumn, sortDirection)
+	recipes, total, err := s.recipe.FindAll(pagination, requesterID, requesterGroups, scope, filter, sortColumn, sortDirection)
 	if err != nil {
 		return m.PaginatedResponse[m.RecipeDTO]{}, errors.New("internal server error")
 	}
@@ -117,8 +117,8 @@ func (s RecipeService) FindAll(pagination m.PaginationRequest, requesterID uuid.
 
 // findAllTrashed lists requesterID's own restorable recipes, each with the
 // time it will be purged.
-func (s RecipeService) findAllTrashed(pagination m.PaginationRequest, requesterID uuid.UUID, sortColumn, sortDirection string) (m.PaginatedResponse[m.RecipeDTO], error) {
-	recipes, total, err := s.recipe.FindAllTrashed(pagination, requesterID, s.trashCutoff(), sortColumn, sortDirection)
+func (s RecipeService) findAllTrashed(pagination m.PaginationRequest, requesterID uuid.UUID, filter m.RecipeFilter, sortColumn, sortDirection string) (m.PaginatedResponse[m.RecipeDTO], error) {
+	recipes, total, err := s.recipe.FindAllTrashed(pagination, requesterID, s.trashCutoff(), filter, sortColumn, sortDirection)
 	if err != nil {
 		return m.PaginatedResponse[m.RecipeDTO]{}, errors.New("internal server error")
 	}
