@@ -69,3 +69,10 @@ func (r AmountRepository) Delete(amounts m.Amount) error {
 
 	return nil
 }
+
+// PurgeRecipe hard-deletes every amount of recipeID inside tx. It is the
+// ingredient-service's authz.PurgeHook for recipe.purged; deleting
+// amounts that are already gone is a no-op.
+func (r AmountRepository) PurgeRecipe(tx *gorm.DB, recipeID uuid.UUID) error {
+	return tx.Where("recipe_id = ?", recipeID).Delete(&m.Amount{}).Error
+}

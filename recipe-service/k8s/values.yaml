@@ -218,6 +218,13 @@ config:
         sslMode: require
         timezone: Europe/Amsterdam
 
+      # KIT-40: deleted recipes stay restorable for retentionDays, then
+      # the purger hard-deletes them and every service drops their data.
+      trash:
+        retentionDays: 30
+        purgeInterval: 1h
+        purgeBatchSize: 100
+
       rabbitmq:
         host: rabbitmq.gourmedy-production.svc.cluster.local:5672
         username: admin

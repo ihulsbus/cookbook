@@ -106,7 +106,7 @@ func init() {
 	InstructionService = is.NewInstructionService(InstructionRepository)
 	SearchService = ss.NewSearchService(SearchRepository)
 
-	Projector = az.NewProjector(DatabaseClient)
+	Projector = az.NewProjector(DatabaseClient, az.WithPurgeHook(InstructionRepository.PurgeRecipe))
 	Authorizer = az.NewAuthorizer(DatabaseClient, Logger)
 	fallbackClient := hc.NewInternalHTTPClient(5*time.Second, Logger, nil, nil)
 	Authorizer.SetMissFallback(az.NewRecipeServiceFallback(fallbackClient, Configuration.RecipeServiceInternal.BaseURL, Projector))

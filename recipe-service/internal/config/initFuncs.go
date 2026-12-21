@@ -62,6 +62,21 @@ func initConfig() {
 		log.Fatalf("error unmarshaling config: %v", err)
 	}
 
+	if Configuration.Global.ListenPort == 0 {
+		Logger.Warn("Listen port is empty. Defaulting to 8080")
+		Configuration.Global.ListenPort = 8080
+	}
+
+	if Configuration.Global.InternalListenPort == 0 {
+		Logger.Warn("Internal listen port is empty. Defaulting to 9090")
+		Configuration.Global.InternalListenPort = 9090
+	}
+
+	if Configuration.Trash.RetentionDays <= 0 {
+		Logger.Warn("trash.retentionDays is empty. Defaulting to 30")
+		Configuration.Trash.RetentionDays = 30
+	}
+
 	Logger.Info("config file loaded")
 }
 

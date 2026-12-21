@@ -38,11 +38,14 @@ const (
 	// ScopeAll (the default) returns owned plus every public recipe -
 	// the set GET /recipe always returned before ?scope existed.
 	ScopeAll RecipeListScope = "all"
+	// ScopeTrash returns the requester's own soft-deleted recipes that are
+	// still inside the restore window.
+	ScopeTrash RecipeListScope = "trash"
 )
 
 func (s RecipeListScope) Valid() bool {
 	switch s {
-	case ScopeMine, ScopeShared, ScopeAll:
+	case ScopeMine, ScopeShared, ScopeAll, ScopeTrash:
 		return true
 	default:
 		return false
@@ -76,7 +79,16 @@ func (r Recipe) ConvertToDTO() RecipeDTO {
 		Visibility:   r.Visibility,
 		CreatedAt:    r.CreatedAt,
 		UpdatedAt:    r.UpdatedAt,
+		DeletedAt:    deletedAtPtr(r.DeletedAt),
 	}
+}
+
+func deletedAtPtr(deletedAt gorm.DeletedAt) *time.Time {
+	if !deletedAt.Valid {
+		return nil
+	}
+	t := deletedAt.Time
+	return &t
 }
 
 func (c Recipe) ConvertAllToDTO(recipes []Recipe) []RecipeDTO {
@@ -98,6 +110,10 @@ type RecipeDTO struct {
 	Visibility   Visibility `json:"visibility" example:"private"`
 	CreatedAt    time.Time  `json:"created_at"`
 	UpdatedAt    time.Time  `json:"updated_at"`
+	// DeletedAt and PurgeAt are only set on trashed recipes (?scope=trash):
+	// when it was deleted, and when it will be permanently removed.
+	DeletedAt *time.Time `json:"deleted_at,omitempty"`
+	PurgeAt   *time.Time `json:"purge_at,omitempty"`
 }
 
 func (r RecipeDTO) ConvertFromDTO() Recipe {

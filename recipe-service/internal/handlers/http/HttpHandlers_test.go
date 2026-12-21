@@ -1031,3 +1031,53 @@ func TestRecipeUpdateVisibility_Err(t *testing.T) {
 	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
 	assert.Equal(t, `{"error":"error"}`, string(body))
 }
+
+// restoreErr controls RecipeServiceMock.Restore: nil restores.
+var restoreErr error
+
+func (s *RecipeServiceMock) Restore(recipeID uuid.UUID, requesterID uuid.UUID) (m.RecipeDTO, error) {
+	if restoreErr != nil {
+		return m.RecipeDTO{}, restoreErr
+	}
+	return m.RecipeDTO{ID: recipeID, OwnerID: requesterID}, nil
+}
+
+func TestRecipeRestore(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	recipeID := uuid.New()
+
+	tests := []struct {
+		name       string
+		id         string
+		serviceErr error
+		wantStatus int
+		wantBody   string
+	}{
+		{name: "restored", id: recipeID.String(), wantStatus: http.StatusOK},
+		{name: "invalid id", id: "not-a-uuid", wantStatus: http.StatusBadRequest, wantBody: `{"error":"invalid recipe ID"}`},
+		{name: "not found", id: recipeID.String(), serviceErr: errors.New("not found"), wantStatus: http.StatusNotFound, wantBody: `{"error":"recipe not found"}`},
+		{name: "service error", id: recipeID.String(), serviceErr: errors.New("internal server error"), wantStatus: http.StatusInternalServerError, wantBody: `{"error":"internal server error"}`},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			restoreErr = tt.serviceErr
+			defer func() { restoreErr = nil }()
+
+			h := NewHttpHandlers(&RecipeServiceMock{}, &LoggerInterfaceMock{})
+			req := httptest.NewRequest("POST", "http://example.com/api/v2/recipe/"+tt.id+"/restore", nil)
+			w := httptest.NewRecorder()
+			c := authedContext(w, req)
+			c.Params = gin.Params{{Key: "id", Value: tt.id}}
+
+			h.Restore(c)
+
+			resp := w.Result()
+			body, _ := io.ReadAll(resp.Body)
+			assert.Equal(t, tt.wantStatus, resp.StatusCode)
+			if tt.wantBody != "" {
+				assert.Equal(t, tt.wantBody, string(body))
+			}
+		})
+	}
+}

@@ -112,7 +112,7 @@ func init() {
 	IngredientService = is.NewIngredientService(IngredientRepository)
 	UnitService = us.NewUnitService(UnitRepository)
 
-	Projector = az.NewProjector(DatabaseClient)
+	Projector = az.NewProjector(DatabaseClient, az.WithPurgeHook(AmountRepository.PurgeRecipe))
 	Authorizer = az.NewAuthorizer(DatabaseClient, Logger)
 	fallbackClient := hc.NewInternalHTTPClient(5*time.Second, Logger, nil, nil)
 	Authorizer.SetMissFallback(az.NewRecipeServiceFallback(fallbackClient, Configuration.RecipeServiceInternal.BaseURL, Projector))

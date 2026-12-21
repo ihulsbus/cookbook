@@ -11,6 +11,9 @@ on:
       - 'metadata-service/**'
       - 'recipe-service/**'
       - 'search-service/**'
+      - 'user-service/**'
+      - 'shared/**'
+      - 'go.work'
       - '.github/workflows/sonar-scan.yaml'
       - 'sonar-project.properties'
   pull_request:
@@ -23,6 +26,33 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0  # Full history so Sonar can work out what "new code" is
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.work
+
+      # Sonar does not run tests itself: it only reads reports. Produce
+      # coverage.out/test-report.out in every workspace module so the scan
+      # below has something to read.
+      - name: Go tests with coverage
+        run: |
+          set -euo pipefail
+          root=$(pwd)
+          for dir in $(go list -m -f '{{.Dir}}'); do
+            rel=${dir#"$root"/}
+            if [ -z "$(cd "$dir" && go list ./... 2>/dev/null)" ]; then
+              echo "Skipping $rel (no packages)"
+              continue
+            fi
+            echo "Testing $rel"
+            (cd "$dir" && go test -json -coverprofile=coverage.out ./... > test-report.out)
+            # Shared modules report import paths (github.com/ihulsbus/cookbook/shared/...);
+            # strip the prefix so every path is relative to the repo root.
+            sed -i 's#^github.com/ihulsbus/cookbook/##' "$dir/coverage.out"
+          done
 
       - name: SonarCloud Scan
         uses: SonarSource/sonarqube-scan-action@v8

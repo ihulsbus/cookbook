@@ -147,7 +147,7 @@ func init() {
 	MetadataService = ms.NewMetadataService(MetadataRepository)
 	PreparationTimeService = ps.NewPreparationTimeService(PreparationRepository)
 
-	Projector = az.NewProjector(DatabaseClient)
+	Projector = az.NewProjector(DatabaseClient, az.WithPurgeHook(MetadataRepository.PurgeRecipe))
 	Authorizer = az.NewAuthorizer(DatabaseClient, Logger)
 	fallbackClient := hc.NewInternalHTTPClient(5*time.Second, Logger, nil, nil)
 	Authorizer.SetMissFallback(az.NewRecipeServiceFallback(fallbackClient, Configuration.RecipeServiceInternal.BaseURL, Projector))

@@ -97,3 +97,10 @@ func (r *RecipeMetadataRepository) Delete(meta *m.RecipeMetadata) error {
 	}
 	return nil
 }
+
+// PurgeRecipe hard-deletes recipeID's metadata row and its category and
+// tag join rows inside tx. It is the metadata-service's authz.PurgeHook
+// for recipe.purged; repeat calls are a no-op.
+func (r *RecipeMetadataRepository) PurgeRecipe(tx *gorm.DB, recipeID uuid.UUID) error {
+	return tx.Select("Categories", "Tags").Delete(&m.RecipeMetadata{RecipeID: recipeID}).Error
+}

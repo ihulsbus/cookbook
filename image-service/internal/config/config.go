@@ -9,6 +9,7 @@ import (
 	is "image-service/internal/services/ImageService"
 	"time"
 
+	"github.com/google/uuid"
 	az "github.com/ihulsbus/cookbook/shared/authz"
 	healthh "github.com/ihulsbus/cookbook/shared/healthchecks"
 	hc "github.com/ihulsbus/cookbook/shared/httpclient"
@@ -109,11 +110,17 @@ func init() {
 
 	ImageService = is.NewImageService(DatabaseRepository, RabbitMQRepository, S3Repository, Logger)
 
-	Projector = az.NewProjector(DatabaseClient)
+	Projector = az.NewProjector(DatabaseClient, az.WithPurgeHook(purgeRecipeImages))
 	Authorizer = az.NewAuthorizer(DatabaseClient, Logger)
 	fallbackClient := hc.NewInternalHTTPClient(5*time.Second, Logger, nil, nil)
 	Authorizer.SetMissFallback(az.NewRecipeServiceFallback(fallbackClient, Configuration.RecipeServiceInternal.BaseURL, Projector))
 
 	HttpHandler = hh.NewHttpHandler(ImageService, Authorizer, Logger)
 	HealthHandler = healthh.NewHealthHandlers(DatabaseClient, Logger)
+}
+
+// purgeRecipeImages is image-service's authz.PurgeHook: it deletes a purged
+// recipe's S3 objects, then its image rows.
+func purgeRecipeImages(tx *gorm.DB, recipeID uuid.UUID) error {
+	return DatabaseRepository.PurgeEntity(tx, "recipe", recipeID, S3Repository.DeleteImage)
 }

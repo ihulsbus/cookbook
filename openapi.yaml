@@ -345,6 +345,38 @@ paths:
               Example 1:
                 value:
                   visibility: public
+  '/recipe/{RecipeID}/restore':
+    parameters:
+      - $ref: '#/components/parameters/RecipeID'
+    post:
+      summary: Restore a deleted recipe
+      tags:
+        - recipe
+      responses:
+        '200':
+          description: The restored recipe, with its ingredients, instructions, metadata and images intact
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Recipe'
+              examples:
+                Example 1:
+                  value:
+                    id: 6c4e174f-e760-4a4d-af6e-d1d5849b0fe1
+                    name: Test
+                    description: test
+                    serving_count: 1
+                    visibility: private
+        '400':
+          $ref: '#/components/responses/Bad-request'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/Not-Found'
+        '500':
+          $ref: '#/components/responses/Internal-server-error'
+      operationId: restore-recipe
+      description: Takes a recipe out of the trash. Owner only, and only within the retention window (trash.retentionDays, 30 days by default). 404 covers a recipe the caller doesn't own, one that isn't in the trash, and one whose window has passed. List the trash with GET /recipe?scope=trash.
   /images:
     get:
       summary: Get all images
@@ -3237,6 +3269,14 @@ components:
           type: string
           format: date-time
           description: When the recipe was last updated (KIT-39). Read-only.
+        deleted_at:
+          type: string
+          format: date-time
+          description: When the recipe was moved to the trash. Only set in ?scope=trash results. Read-only.
+        purge_at:
+          type: string
+          format: date-time
+          description: When a trashed recipe and everything attached to it will be permanently deleted. Only set in ?scope=trash results. Read-only.
     Visibility:
       type: string
       title: Visibility
@@ -3643,8 +3683,9 @@ components:
           - mine
           - shared
           - all
+          - trash
         default: all
-      description: Narrows the result to recipes the caller owns ("mine"), recipes explicitly shared with the caller directly or via a group ("shared"), or owned-plus-public, the default behavior ("all")
+      description: Narrows the result to recipes the caller owns ("mine"), recipes explicitly shared with the caller directly or via a group ("shared"), owned-plus-public, the default behavior ("all"), or the caller's own deleted recipes that can still be restored, most recently deleted first ("trash")
     TargetType:
       name: TargetType
       in: path

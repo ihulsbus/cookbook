@@ -9,6 +9,10 @@ import (
 	"gorm.io/gorm"
 )
 
+// entityTypeRecipe matches the EntityType InstructionService stamps on
+// every instruction it creates.
+const entityTypeRecipe = "recipe"
+
 type InstructionRepository struct {
 	db *gorm.DB
 }
@@ -69,4 +73,13 @@ func (r InstructionRepository) Delete(instruction *[]m.Instruction) error {
 	}
 
 	return nil
+}
+
+// PurgeRecipe hard-deletes every instruction of recipeID inside tx,
+// including ones already soft-deleted. It is the instruction-service's
+// authz.PurgeHook for recipe.purged; repeat calls are a no-op.
+func (r InstructionRepository) PurgeRecipe(tx *gorm.DB, recipeID uuid.UUID) error {
+	return tx.Unscoped().
+		Where("entity_type = ? AND entity_id = ?", entityTypeRecipe, recipeID).
+		Delete(&m.Instruction{}).Error
 }

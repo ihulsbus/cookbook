@@ -4,21 +4,44 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/google/uuid"
 	rmq "github.com/ihulsbus/cookbook/shared/rabbitmq"
 	rabbitmqlib "github.com/wagslane/go-rabbitmq"
 	"gorm.io/gorm"
 )
 
+// PurgeHook hard-deletes everything a service holds for recipeID. It runs
+// inside the same transaction that removes the RecipeAccess row, so a
+// failure rolls both back and the recipe.purged message is redelivered.
+// It must be idempotent: deleting rows that are already gone is a no-op.
+type PurgeHook func(tx *gorm.DB, recipeID uuid.UUID) error
+
 // Projector keeps RecipeAccess rows in sync with recipe-service's ECST
 // events.
 type Projector struct {
-	db *gorm.DB
+	db      *gorm.DB
+	onPurge PurgeHook
+}
+
+// ProjectorOption configures optional Projector behaviour.
+type ProjectorOption func(*Projector)
+
+// WithPurgeHook registers the service's own cleanup for recipe.purged.
+// Without one, a purge only removes the RecipeAccess row.
+func WithPurgeHook(hook PurgeHook) ProjectorOption {
+	return func(p *Projector) {
+		p.onPurge = hook
+	}
 }
 
 // NewProjector creates a Projector backed by db. db must already have
 // RecipeAccess migrated into it (see AutoMigrate).
-func NewProjector(db *gorm.DB) *Projector {
-	return &Projector{db: db}
+func NewProjector(db *gorm.DB, opts ...ProjectorOption) *Projector {
+	p := &Projector{db: db}
+	for _, opt := range opts {
+		opt(p)
+	}
+	return p
 }
 
 // Handle upserts the projection for event.RecipeID, applying it only if
@@ -63,13 +86,36 @@ func (p *Projector) Handle(event rmq.RecipeAccessState) error {
 	})
 }
 
+// HandlePurge runs the service's PurgeHook for recipeID and removes its
+// RecipeAccess row, in one transaction. Purging a recipe that is already
+// gone is a no-op, so redelivery is safe.
+//
+// A recipe.deleted redelivered after this would recreate the row with
+// Deleted=true. That can't grant access, and it can only happen if the
+// broker holds the message for the whole retention window.
+func (p *Projector) HandlePurge(recipeID uuid.UUID) error {
+	if recipeID == uuid.Nil {
+		return errors.New("authz: purge without recipe ID")
+	}
+
+	return p.db.Transaction(func(tx *gorm.DB) error {
+		if p.onPurge != nil {
+			if err := p.onPurge(tx, recipeID); err != nil {
+				return err
+			}
+		}
+		return tx.Where("recipe_id = ?", recipeID).Delete(&RecipeAccess{}).Error
+	})
+}
+
 // StartConsumer subscribes to recipe-service's lifecycle events and feeds
-// each one to Handle.
+// each one to Handle, or to HandlePurge for recipe.purged.
 func (p *Projector) StartConsumer(connection *rabbitmqlib.Conn, queueName, exchangeName string) (*rmq.Consumer, error) {
 	routingKeys := []string{
 		rmq.RecipeCreatedRoutingKey,
 		rmq.RecipeUpdatedRoutingKey,
 		rmq.RecipeDeletedRoutingKey,
+		rmq.RecipePurgedRoutingKey,
 		rmq.RecipeAccessChangedRoutingKey,
 	}
 
@@ -77,6 +123,10 @@ func (p *Projector) StartConsumer(connection *rabbitmqlib.Conn, queueName, excha
 }
 
 func (p *Projector) handleDelivery(d rabbitmqlib.Delivery) rabbitmqlib.Action {
+	if d.RoutingKey == rmq.RecipePurgedRoutingKey {
+		return p.handlePurgeDelivery(d)
+	}
+
 	var state rmq.RecipeAccessState
 
 	switch d.RoutingKey {
@@ -95,6 +145,20 @@ func (p *Projector) handleDelivery(d rabbitmqlib.Delivery) rabbitmqlib.Action {
 	}
 
 	if err := p.Handle(state); err != nil {
+		return rabbitmqlib.NackRequeue
+	}
+
+	return rabbitmqlib.Ack
+}
+
+func (p *Projector) handlePurgeDelivery(d rabbitmqlib.Delivery) rabbitmqlib.Action {
+	var payload rmq.RecipePurgedPayload
+	if err := json.Unmarshal(d.Body, &payload); err != nil || payload.RecipeID == uuid.Nil {
+		// Malformed: redelivering it would never succeed.
+		return rabbitmqlib.NackDiscard
+	}
+
+	if err := p.HandlePurge(payload.RecipeID); err != nil {
 		return rabbitmqlib.NackRequeue
 	}
 

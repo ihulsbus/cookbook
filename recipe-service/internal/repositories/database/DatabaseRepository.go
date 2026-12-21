@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	m "github.com/ihulsbus/cookbook/shared/models"
@@ -253,4 +254,133 @@ func (r DatabaseRepository) UpdateVisibility(recipe m.Recipe, buildOutbox func(s
 		return recipe, err
 	}
 	return recipe, nil
+}
+
+// FindAllTrashed returns ownerID's soft-deleted recipes that were deleted
+// at or after cutoff, i.e. are still restorable, most recently deleted
+// first unless sortColumn says otherwise. sortColumn/sortDirection are
+// pre-validated by the caller, as for FindAll.
+func (r DatabaseRepository) FindAllTrashed(pagination m.PaginationRequest, ownerID uuid.UUID, cutoff time.Time, sortColumn, sortDirection string) ([]m.Recipe, int64, error) {
+	var recipes []m.Recipe
+	var total int64
+
+	trashed := func() *gorm.DB {
+		return r.db.Unscoped().Model(&m.Recipe{}).
+			Where("owner_id = ? AND deleted_at IS NOT NULL AND deleted_at >= ?", ownerID, cutoff)
+	}
+
+	if err := trashed().Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	order := "deleted_at DESC"
+	if sortColumn != "" {
+		order = sortColumn + " " + sortDirection
+	}
+	if err := trashed().Order(order).Limit(pagination.Limit).Offset(pagination.Offset()).Find(&recipes).Error; err != nil {
+		return nil, 0, err
+	}
+
+	return recipes, total, nil
+}
+
+// FindTrashed returns recipeID only if it is soft-deleted, or "not found".
+func (r DatabaseRepository) FindTrashed(recipeID uuid.UUID) (m.Recipe, error) {
+	var recipe m.Recipe
+
+	err := r.db.Unscoped().Where("id = ? AND deleted_at IS NOT NULL", recipeID).First(&recipe).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return m.Recipe{}, errors.New("not found")
+		}
+		return m.Recipe{}, err
+	}
+
+	return recipe, nil
+}
+
+// Restore clears recipe's deleted_at and writes buildOutbox's event in the
+// same transaction. The update only matches while the recipe is still
+// trashed and was deleted at or after cutoff, so a restore that loses the
+// race with the purger (which holds the row lock) gets "not found" rather
+// than resurrecting a recipe whose children are already being purged.
+func (r DatabaseRepository) Restore(recipe m.Recipe, cutoff time.Time, buildOutbox func(shares []m.RecipeShare) (rmq.OutboxEvent, error)) (m.Recipe, error) {
+	err := r.db.Transaction(func(tx *gorm.DB) error {
+		result := tx.Unscoped().Model(&m.Recipe{}).
+			Where("id = ? AND deleted_at IS NOT NULL AND deleted_at >= ?", recipe.ID, cutoff).
+			Update("deleted_at", nil)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return errors.New("not found")
+		}
+
+		if err := tx.First(&recipe, "id = ?", recipe.ID).Error; err != nil {
+			return err
+		}
+
+		var shares []m.RecipeShare
+		if err := tx.Where("recipe_id = ?", recipe.ID).Find(&shares).Error; err != nil {
+			return err
+		}
+
+		outbox, err := buildOutbox(shares)
+		if err != nil {
+			return err
+		}
+
+		return tx.Create(&outbox).Error
+	})
+	if err != nil {
+		return m.Recipe{}, err
+	}
+
+	return recipe, nil
+}
+
+// PurgeExpired hard-deletes up to limit recipes soft-deleted before
+// cutoff, with their shares, and writes one buildOutbox event per recipe
+// in the same transaction. SKIP LOCKED lets several replicas purge at once
+// without picking the same rows. Returns how many recipes were purged.
+func (r DatabaseRepository) PurgeExpired(cutoff time.Time, limit int, buildOutbox func(m.Recipe) (rmq.OutboxEvent, error)) (int, error) {
+	var purged int
+
+	err := r.db.Transaction(func(tx *gorm.DB) error {
+		var recipes []m.Recipe
+		if err := tx.Unscoped().
+			Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).
+			Where("deleted_at IS NOT NULL AND deleted_at < ?", cutoff).
+			Order("deleted_at").Limit(limit).
+			Find(&recipes).Error; err != nil || len(recipes) == 0 {
+			return err
+		}
+
+		ids := make([]uuid.UUID, len(recipes))
+		for i, recipe := range recipes {
+			ids[i] = recipe.ID
+		}
+
+		if err := tx.Where("recipe_id IN ?", ids).Delete(&m.RecipeShare{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Unscoped().Delete(&m.Recipe{}, ids).Error; err != nil {
+			return err
+		}
+
+		for _, recipe := range recipes {
+			outbox, err := buildOutbox(recipe)
+			if err != nil {
+				return err
+			}
+			if err := tx.Create(&outbox).Error; err != nil {
+				return err
+			}
+		}
+
+		purged = len(recipes)
+		return nil
+	})
+
+	return purged, err
 }
