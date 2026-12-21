@@ -86,7 +86,7 @@ func (UnitRepositoryMock) Delete(unitInput m.Unit) error {
 }
 
 func TestUnitFindAll_OK(t *testing.T) {
-	s := NewUnitService(&UnitRepositoryMock{})
+	s := NewUnitService(&UnitRepositoryMock{}, usageStub{})
 
 	findAllUnit.FullName = "findall"
 
@@ -99,7 +99,7 @@ func TestUnitFindAll_OK(t *testing.T) {
 }
 
 func TestUnitFindAll_Err(t *testing.T) {
-	s := NewUnitService(&UnitRepositoryMock{})
+	s := NewUnitService(&UnitRepositoryMock{}, usageStub{})
 
 	findAllUnit.FullName = "error"
 
@@ -111,7 +111,7 @@ func TestUnitFindAll_Err(t *testing.T) {
 }
 
 func TestUnitFindAll_NotFound(t *testing.T) {
-	s := NewUnitService(&UnitRepositoryMock{})
+	s := NewUnitService(&UnitRepositoryMock{}, usageStub{})
 
 	findAllUnit.FullName = "notfound"
 
@@ -123,7 +123,7 @@ func TestUnitFindAll_NotFound(t *testing.T) {
 }
 
 func TestUnitFindSingle_OK(t *testing.T) {
-	s := NewUnitService(&UnitRepositoryMock{})
+	s := NewUnitService(&UnitRepositoryMock{}, usageStub{})
 
 	unitDTO := m.UnitDTO{
 		ID:       unit.ID,
@@ -138,7 +138,7 @@ func TestUnitFindSingle_OK(t *testing.T) {
 }
 
 func TestUnitFindSingle_FindErr(t *testing.T) {
-	s := NewUnitService(&UnitRepositoryMock{})
+	s := NewUnitService(&UnitRepositoryMock{}, usageStub{})
 
 	unitDTO := m.UnitDTO{
 		ID:       unit.ID,
@@ -152,7 +152,7 @@ func TestUnitFindSingle_FindErr(t *testing.T) {
 }
 
 func TestUnitFindSingle_NotFoundErr(t *testing.T) {
-	s := NewUnitService(&UnitRepositoryMock{})
+	s := NewUnitService(&UnitRepositoryMock{}, usageStub{})
 
 	unitDTO := m.UnitDTO{
 		ID:       unit.ID,
@@ -166,7 +166,7 @@ func TestUnitFindSingle_NotFoundErr(t *testing.T) {
 }
 
 func TestUnitCreate_OK(t *testing.T) {
-	s := NewUnitService(&UnitRepositoryMock{})
+	s := NewUnitService(&UnitRepositoryMock{}, usageStub{})
 
 	unitDTO := m.UnitDTO{
 		FullName: "create",
@@ -179,7 +179,7 @@ func TestUnitCreate_OK(t *testing.T) {
 }
 
 func TestUnitCreate_IDErr(t *testing.T) {
-	s := NewUnitService(&UnitRepositoryMock{})
+	s := NewUnitService(&UnitRepositoryMock{}, usageStub{})
 
 	unitDTO := m.UnitDTO{
 		ID:       unit.ID,
@@ -193,7 +193,7 @@ func TestUnitCreate_IDErr(t *testing.T) {
 }
 
 func TestUnitCreate_ExistsErr(t *testing.T) {
-	s := NewUnitService(&UnitRepositoryMock{})
+	s := NewUnitService(&UnitRepositoryMock{}, usageStub{})
 
 	unitDTO := m.UnitDTO{
 		FullName: "find",
@@ -206,7 +206,7 @@ func TestUnitCreate_ExistsErr(t *testing.T) {
 }
 
 func TestUnitCreate_Err(t *testing.T) {
-	s := NewUnitService(&UnitRepositoryMock{})
+	s := NewUnitService(&UnitRepositoryMock{}, usageStub{})
 
 	unitDTO := m.UnitDTO{
 		FullName: "error",
@@ -219,7 +219,7 @@ func TestUnitCreate_Err(t *testing.T) {
 }
 
 func TestUnitCreate_NoName(t *testing.T) {
-	s := NewUnitService(&UnitRepositoryMock{})
+	s := NewUnitService(&UnitRepositoryMock{}, usageStub{})
 
 	unitDTO := m.UnitDTO{
 		FullName: "",
@@ -232,7 +232,7 @@ func TestUnitCreate_NoName(t *testing.T) {
 }
 
 func TestUnitUpdate_Ok(t *testing.T) {
-	s := NewUnitService(&UnitRepositoryMock{})
+	s := NewUnitService(&UnitRepositoryMock{}, usageStub{})
 
 	unitDTO := m.UnitDTO{
 		ID:       unit.ID,
@@ -246,7 +246,7 @@ func TestUnitUpdate_Ok(t *testing.T) {
 }
 
 func TestUnitUpdate_NotFoundErr(t *testing.T) {
-	s := NewUnitService(&UnitRepositoryMock{})
+	s := NewUnitService(&UnitRepositoryMock{}, usageStub{})
 
 	unitDTO := m.UnitDTO{
 		ID:       unit.ID,
@@ -260,7 +260,7 @@ func TestUnitUpdate_NotFoundErr(t *testing.T) {
 }
 
 func TestUnitUpdate_Err(t *testing.T) {
-	s := NewUnitService(&UnitRepositoryMock{})
+	s := NewUnitService(&UnitRepositoryMock{}, usageStub{})
 
 	unitDTO := m.UnitDTO{
 		ID:       unit.ID,
@@ -274,7 +274,7 @@ func TestUnitUpdate_Err(t *testing.T) {
 }
 
 func TestUnitDelete_Ok(t *testing.T) {
-	s := NewUnitService(&UnitRepositoryMock{})
+	s := NewUnitService(&UnitRepositoryMock{}, usageStub{})
 
 	unitDTO := m.UnitDTO{
 		ID:       unit.ID,
@@ -286,7 +286,7 @@ func TestUnitDelete_Ok(t *testing.T) {
 }
 
 func TestUnitDelete_NotFoundErr(t *testing.T) {
-	s := NewUnitService(&UnitRepositoryMock{})
+	s := NewUnitService(&UnitRepositoryMock{}, usageStub{})
 
 	unitDTO := m.UnitDTO{
 		ID:       unit.ID,
@@ -299,7 +299,7 @@ func TestUnitDelete_NotFoundErr(t *testing.T) {
 }
 
 func TestUnitDelete_Err(t *testing.T) {
-	s := NewUnitService(&UnitRepositoryMock{})
+	s := NewUnitService(&UnitRepositoryMock{}, usageStub{})
 
 	unitDTO := m.UnitDTO{
 		ID:       unit.ID,

@@ -2,7 +2,6 @@ package config
 
 import (
 	hh "recipe-service/internal/handlers/http"
-	rh "recipe-service/internal/handlers/rabbitmq"
 	"recipe-service/internal/purge"
 	dr "recipe-service/internal/repositories/database"
 	s "recipe-service/internal/services"
@@ -40,7 +39,6 @@ var (
 
 	HttpHandler     *hh.HttpHandlers
 	InternalHandler *hh.InternalHandlers
-	RabbitMQHandler *rh.RabbitMQHandler
 	HealthHandler   *healthh.Handlers
 )
 
@@ -98,10 +96,5 @@ func init() {
 
 	HttpHandler = hh.NewHttpHandlers(RecipeService, Logger)
 	InternalHandler = hh.NewInternalHandlers(RecipeService, Logger)
-	RabbitMQHandler, err = rh.NewRabbitMQHandler(RecipeService, Logger)
-	if err != nil {
-		Logger.Errorf("Error setting up RabbitMQ Consumer: %v", err)
-		Logger.Fatal("Encountered fatal error. Exiting.")
-	}
 	HealthHandler = healthh.NewHealthHandlers(DatabaseClient, Logger)
 }

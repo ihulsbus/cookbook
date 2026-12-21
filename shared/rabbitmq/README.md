@@ -20,6 +20,7 @@ every event is already the whole picture.
 | `recipe.created`          | `RecipePayload`       | A recipe is created |
 | `recipe.updated`          | `RecipePayload`       | A recipe's content, owner, or visibility changes |
 | `recipe.deleted`          | `RecipePayload`       | A recipe is deleted (`Deleted: true`) |
+| `recipe.purged`           | `RecipePurgedPayload` | A trashed recipe passed its retention window and was hard-deleted |
 | `recipe.access.changed`   | `RecipeAccessState`   | Reserved for a future endpoint that changes sharing/visibility without a full recipe update (e.g. a share-management API) |
 | `image.updated`           | `ImagePayload`        | An image is created or replaced |
 | `image.deleted`           | `ImagePayload`        | An image is deleted |
@@ -103,3 +104,84 @@ tx.Create(&outbox)
 
 Call `rabbitmq.AutoMigrateOutbox(db)` once at startup, alongside the
 service's own model migrations.
+
+## Consuming: retries and dead-lettering
+
+`NewConsumer` declares each queue as a durable quorum queue with:
+
+| Argument                    | Value                       |
+|-----------------------------|-----------------------------|
+| `x-dead-letter-exchange`    | `<exchange>.dlx` (direct)   |
+| `x-dead-letter-routing-key` | `<queue>`                   |
+| `x-delivery-limit`          | `DefaultDeliveryLimit` (5), or `WithDeliveryLimit(n)` |
+
+and a matching dead-letter queue `<queue>.dlq` bound to `<exchange>.dlx`.
+
+What a handler returns decides what happens to a message:
+
+| Return        | Use for                                     | Result |
+|---------------|---------------------------------------------|--------|
+| `Ack`         | Applied, or a stale duplicate               | Removed |
+| `NackRequeue` | Transient failure (database down)           | Redelivered. The broker counts deliveries (`x-delivery-count`, see `DeliveryCount`); past the limit it dead-letters the message |
+| `NackDiscard` | Can never succeed (bad JSON, missing ID, unknown routing key) | Dead-lettered at once |
+
+Consumers do not keep a processed-`event_id` table. Redelivery is already
+safe: projections apply an event only when its `Version` is newer than
+the stored one, and `recipe.purged` handling is a no-op for a recipe that
+is already gone.
+
+`NewConsumer` returns an error if the queue cannot be declared (for
+example a `PRECONDITION_FAILED` because the queue exists with other
+arguments), so the service fails at startup instead of running without
+consuming.
+
+### Runbook: the dead-letter queues
+
+Queues: `image-service-recipe-access`, `ingredient-service-recipe-access`,
+`instruction-service-recipe-access`, `metadata-service-recipe-access`,
+each with a `.dlq`.
+
+**One-time migration.** Queues created before dead-lettering existed have
+other arguments, and redeclaring them fails with `PRECONDITION_FAILED`.
+For each queue above, right before rolling out the new version, check it
+is empty and delete it; the service recreates it on startup:
+
+```bash
+rabbitmqctl list_queues name messages
+rabbitmqctl delete_queue ingredient-service-recipe-access
+```
+
+Also delete the old `recipe` queue. recipe-service no longer consumes
+anything, so it would only fill up.
+
+**Inspect.** See how many messages are dead-lettered, then peek at them
+without removing them (rabbitmqadmin v1 syntax). The `x-death` header
+says why each one was dead-lettered (`rejected` or `delivery_limit`) and
+from which queue:
+
+```bash
+rabbitmqctl list_queues name messages | grep dlq
+rabbitmqadmin get queue=ingredient-service-recipe-access.dlq count=10 ackmode=ack_requeue_true
+```
+
+**Replay.** Once the cause is fixed, move the messages back to the
+original queue with a one-shot shovel (needs the `rabbitmq_shovel`
+plugin). It deletes itself once the queue is drained:
+
+```bash
+rabbitmqctl set_parameter shovel replay-ingredient-dlq \
+  '{"src-protocol":"amqp091","src-uri":"amqp://","src-queue":"ingredient-service-recipe-access.dlq",
+    "dest-protocol":"amqp091","dest-uri":"amqp://","dest-queue":"ingredient-service-recipe-access",
+    "src-delete-after":"queue-length"}'
+```
+
+Replayed messages start a new delivery count. Replaying is safe because
+consumers are idempotent (see above).
+
+**Discard.** If the messages are poison and the projection is correct
+without them (the authz miss fallback re-fetches access state from
+recipe-service), drop them:
+
+```bash
+rabbitmqctl purge_queue ingredient-service-recipe-access.dlq
+```

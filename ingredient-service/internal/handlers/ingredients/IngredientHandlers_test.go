@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"ingredient-service/internal/services/inuse"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -111,6 +112,8 @@ func (s *IngredientServiceMock) Delete(ingredientDTO models.IngredientDTO) error
 	switch ingredient.Name {
 	case "delete":
 		return nil
+	case "inuse":
+		return &inuse.Error{Entity: "ingredient", RecipeCount: 2}
 	default:
 		return errors.New("error")
 	}
@@ -559,4 +562,27 @@ func TestIngredientDelete_DeleteErr(t *testing.T) {
 
 	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
 	assert.Equal(t, []byte(`{"error":"error"}`), body)
+}
+
+func TestIngredientDelete_InUseConflict(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := NewIngredientHandlers(&IngredientServiceMock{}, &LoggerInterfaceMock{})
+
+	ingredient.Name = "inuse"
+
+	req := httptest.NewRequest("DELETE", "http://example.com/api/v2/ingredient/1", nil)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = req
+	c.Params = gin.Params{
+		gin.Param{Key: "id", Value: ingredient.ID.String()},
+	}
+
+	h.Delete(c)
+
+	resp := w.Result()
+	body, _ := io.ReadAll(resp.Body)
+
+	assert.Equal(t, http.StatusConflict, resp.StatusCode)
+	assert.JSONEq(t, `{"error":"ingredient is used by 2 recipe(s)","recipe_count":2}`, string(body))
 }

@@ -109,8 +109,14 @@ func (p *Projector) HandlePurge(recipeID uuid.UUID) error {
 }
 
 // StartConsumer subscribes to recipe-service's lifecycle events and feeds
-// each one to Handle, or to HandlePurge for recipe.purged.
-func (p *Projector) StartConsumer(connection *rabbitmqlib.Conn, queueName, exchangeName string) (*rmq.Consumer, error) {
+// each one to Handle, or to HandlePurge for recipe.purged. Undecodable
+// messages are dead-lettered at once; database failures are retried up to
+// the queue's delivery limit (see rmq.NewConsumer), then dead-lettered.
+//
+// Redelivery is safe without an event_id dedupe table: Handle drops any
+// event whose Version is not newer than the stored one, and HandlePurge
+// is a no-op for a recipe that is already gone.
+func (p *Projector) StartConsumer(client *rmq.RabbitMQ, queueName, exchangeName string, opts ...rmq.ConsumerOption) (*rmq.Consumer, error) {
 	routingKeys := []string{
 		rmq.RecipeCreatedRoutingKey,
 		rmq.RecipeUpdatedRoutingKey,
@@ -119,7 +125,7 @@ func (p *Projector) StartConsumer(connection *rabbitmqlib.Conn, queueName, excha
 		rmq.RecipeAccessChangedRoutingKey,
 	}
 
-	return rmq.NewConsumer(connection, queueName, routingKeys, exchangeName, p.handleDelivery)
+	return rmq.NewConsumer(client, queueName, routingKeys, exchangeName, p.handleDelivery, opts...)
 }
 
 func (p *Projector) handleDelivery(d rabbitmqlib.Delivery) rabbitmqlib.Action {
@@ -133,14 +139,19 @@ func (p *Projector) handleDelivery(d rabbitmqlib.Delivery) rabbitmqlib.Action {
 	case rmq.RecipeCreatedRoutingKey, rmq.RecipeUpdatedRoutingKey, rmq.RecipeDeletedRoutingKey:
 		var payload rmq.RecipePayload
 		if err := json.Unmarshal(d.Body, &payload); err != nil {
-			return rabbitmqlib.NackRequeue
+			// Malformed: redelivering it would never succeed.
+			return rabbitmqlib.NackDiscard
 		}
 		state = payload.ToAccessState()
 	case rmq.RecipeAccessChangedRoutingKey:
 		if err := json.Unmarshal(d.Body, &state); err != nil {
-			return rabbitmqlib.NackRequeue
+			return rabbitmqlib.NackDiscard
 		}
 	default:
+		return rabbitmqlib.NackDiscard
+	}
+
+	if state.RecipeID == uuid.Nil {
 		return rabbitmqlib.NackDiscard
 	}
 

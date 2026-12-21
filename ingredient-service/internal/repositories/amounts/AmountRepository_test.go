@@ -215,3 +215,46 @@ func TestAmountDelete_Err(t *testing.T) {
 	assert.Error(t, err)
 	assert.EqualError(t, err, "error")
 }
+
+func TestAmountCountRecipesUsing(t *testing.T) {
+	t.Parallel()
+
+	id := uuid.New()
+	tests := []struct {
+		name    string
+		column  string
+		count   func(r *AmountRepository) (int64, error)
+		dbErr   error
+		want    int64
+		wantErr bool
+	}{
+		{name: "ingredient in use", column: "ingredient_id", count: func(r *AmountRepository) (int64, error) { return r.CountRecipesUsingIngredient(id) }, want: 4},
+		{name: "unit unused", column: "unit_id", count: func(r *AmountRepository) (int64, error) { return r.CountRecipesUsingUnit(id) }, want: 0},
+		{name: "query fails", column: "unit_id", count: func(r *AmountRepository) (int64, error) { return r.CountRecipesUsingUnit(id) }, dbErr: errors.New("db down"), wantErr: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			db, mock := newMockDatabase(t)
+			r := NewAmountRepository(db)
+
+			q := mock.ExpectQuery(`SELECT COUNT\(DISTINCT\("recipe_id"\)\) FROM "amounts" WHERE ` + tt.column + ` = \$1`).WithArgs(id)
+			if tt.dbErr != nil {
+				q.WillReturnError(tt.dbErr)
+			} else {
+				q.WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(tt.want))
+			}
+
+			got, err := tt.count(r)
+
+			if tt.wantErr {
+				assert.Error(t, err)
+			} else {
+				assert.NoError(t, err)
+				assert.Equal(t, tt.want, got)
+			}
+			assert.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
+}

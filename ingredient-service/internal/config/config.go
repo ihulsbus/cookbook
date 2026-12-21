@@ -109,8 +109,8 @@ func init() {
 	UnitRepository = ur.NewUnitRepository(DatabaseClient)
 
 	AmountService = as.NewAmountService(AmountRepository)
-	IngredientService = is.NewIngredientService(IngredientRepository)
-	UnitService = us.NewUnitService(UnitRepository)
+	IngredientService = is.NewIngredientService(IngredientRepository, AmountRepository)
+	UnitService = us.NewUnitService(UnitRepository, AmountRepository)
 
 	Projector = az.NewProjector(DatabaseClient, az.WithPurgeHook(AmountRepository.PurgeRecipe))
 	Authorizer = az.NewAuthorizer(DatabaseClient, Logger)

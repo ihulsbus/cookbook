@@ -1,6 +1,8 @@
 package handlers
 
 import (
+	"errors"
+	"ingredient-service/internal/services/inuse"
 	"net/http"
 
 	m "github.com/ihulsbus/cookbook/shared/models"
@@ -185,6 +187,11 @@ func (h IngredientHandlers) Delete(ctx *gin.Context) {
 	}
 
 	err = h.ingredientService.Delete(ingredientDTO)
+	var inUse *inuse.Error
+	if errors.As(err, &inUse) {
+		ctx.JSON(http.StatusConflict, gin.H{"error": inUse.Error(), "recipe_count": inUse.RecipeCount})
+		return
+	}
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return

@@ -2409,6 +2409,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Insufficient-permissions'
+        '409':
+          $ref: '#/components/responses/In-use'
         '500':
           $ref: '#/components/responses/Internal-server-error'
       operationId: delete-ingredient
@@ -2602,6 +2604,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Insufficient-permissions'
+        '409':
+          $ref: '#/components/responses/In-use'
         '500':
           $ref: '#/components/responses/Internal-server-error'
       operationId: delete-unit
@@ -3826,6 +3830,29 @@ components:
           examples:
             Example 1:
               value: insufficient permissions
+    In-use:
+      description: >-
+        Returned when deleting an ingredient or unit that recipes still
+        use (trashed recipes included). Nothing is deleted.
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+              - error
+              - recipe_count
+            properties:
+              error:
+                type: string
+              recipe_count:
+                type: integer
+                format: int64
+                description: Number of distinct recipes that use the entry.
+          examples:
+            Example 1:
+              value:
+                error: ingredient is used by 3 recipe(s)
+                recipe_count: 3
   requestBodies: {}
 security:
   - apiKey_1: []

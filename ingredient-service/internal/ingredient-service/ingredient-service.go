@@ -17,7 +17,7 @@ func IngredientService(ctx context.Context) {
 	// Keeps the recipe_access projection current; this is the only
 	// cross-service data flow at startup, and it's event-driven (no
 	// synchronous call to recipe-service).
-	consumer, err := c.Projector.StartConsumer(c.RabbitMQClient.Connection, "ingredient-service-recipe-access", "cookbook")
+	consumer, err := c.Projector.StartConsumer(c.RabbitMQClient, "ingredient-service-recipe-access", "cookbook")
 	if err != nil {
 		c.Logger.Fatalf("Startup of RabbitMQ Consumer encountered fatal error: %v", err.Error())
 		return

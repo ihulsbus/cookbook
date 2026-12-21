@@ -14,7 +14,7 @@ import (
 
 func ImageService(ctx context.Context) {
 	// Keeps the recipe_access projection current without a synchronous call to recipe-service.
-	consumer, err := c.Projector.StartConsumer(c.RabbitMQClient.Connection, "image-service-recipe-access", "cookbook")
+	consumer, err := c.Projector.StartConsumer(c.RabbitMQClient, "image-service-recipe-access", "cookbook")
 	if err != nil {
 		c.Logger.Fatalf("Startup of RabbitMQ Consumer encountered fatal error: %v", err.Error())
 		return

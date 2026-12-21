@@ -132,7 +132,7 @@ func (IngredientRepositoryMock) Delete(ingredientInput models.Ingredient) error 
 }
 
 func TestIngredientFindAll_OK(t *testing.T) {
-	s := NewIngredientService(&IngredientRepositoryMock{})
+	s := NewIngredientService(&IngredientRepositoryMock{}, usageStub{})
 
 	findAllIngredient.Name = "findall"
 
@@ -145,7 +145,7 @@ func TestIngredientFindAll_OK(t *testing.T) {
 }
 
 func TestIngredientFindAll_Err(t *testing.T) {
-	s := NewIngredientService(&IngredientRepositoryMock{})
+	s := NewIngredientService(&IngredientRepositoryMock{}, usageStub{})
 
 	findAllIngredient.Name = "error"
 
@@ -157,7 +157,7 @@ func TestIngredientFindAll_Err(t *testing.T) {
 }
 
 func TestIngredientFindAll_NotFound(t *testing.T) {
-	s := NewIngredientService(&IngredientRepositoryMock{})
+	s := NewIngredientService(&IngredientRepositoryMock{}, usageStub{})
 
 	findAllIngredient.Name = "notfound"
 
@@ -169,7 +169,7 @@ func TestIngredientFindAll_NotFound(t *testing.T) {
 }
 
 func TestIngredientFindSingle_OK(t *testing.T) {
-	s := NewIngredientService(&IngredientRepositoryMock{})
+	s := NewIngredientService(&IngredientRepositoryMock{}, usageStub{})
 
 	ingredientDTO := models.IngredientDTO{
 		ID:   ingredient.ID,
@@ -184,7 +184,7 @@ func TestIngredientFindSingle_OK(t *testing.T) {
 }
 
 func TestIngredientFindSingle_FindErr(t *testing.T) {
-	s := NewIngredientService(&IngredientRepositoryMock{})
+	s := NewIngredientService(&IngredientRepositoryMock{}, usageStub{})
 
 	ingredientDTO := models.IngredientDTO{
 		ID:   ingredient.ID,
@@ -198,7 +198,7 @@ func TestIngredientFindSingle_FindErr(t *testing.T) {
 }
 
 func TestIngredientFindSingle_NotFoundErr(t *testing.T) {
-	s := NewIngredientService(&IngredientRepositoryMock{})
+	s := NewIngredientService(&IngredientRepositoryMock{}, usageStub{})
 
 	ingredientDTO := models.IngredientDTO{
 		ID:   ingredient.ID,
@@ -212,7 +212,7 @@ func TestIngredientFindSingle_NotFoundErr(t *testing.T) {
 }
 
 func TestIngredientCreate_OK(t *testing.T) {
-	s := NewIngredientService(&IngredientRepositoryMock{})
+	s := NewIngredientService(&IngredientRepositoryMock{}, usageStub{})
 
 	ingredientDTO := models.IngredientDTO{
 		Name: "create",
@@ -226,7 +226,7 @@ func TestIngredientCreate_OK(t *testing.T) {
 }
 
 func TestIngredientCreate_IDErr(t *testing.T) {
-	s := NewIngredientService(&IngredientRepositoryMock{})
+	s := NewIngredientService(&IngredientRepositoryMock{}, usageStub{})
 
 	ingredientDTO := models.IngredientDTO{
 		ID:   ingredient.ID,
@@ -240,7 +240,7 @@ func TestIngredientCreate_IDErr(t *testing.T) {
 }
 
 func TestIngredientCreate_NoName(t *testing.T) {
-	s := NewIngredientService(&IngredientRepositoryMock{})
+	s := NewIngredientService(&IngredientRepositoryMock{}, usageStub{})
 
 	ingredientDTO := models.IngredientDTO{
 		Name: "",
@@ -255,7 +255,7 @@ func TestIngredientCreate_NoName(t *testing.T) {
 // A normalized-name match always blocks, regardless of force, with the
 // existing ingredient as the sole candidate.
 func TestIngredientCreate_ExactDuplicate(t *testing.T) {
-	s := NewIngredientService(&IngredientRepositoryMock{})
+	s := NewIngredientService(&IngredientRepositoryMock{}, usageStub{})
 
 	ingredientDTO := models.IngredientDTO{
 		Name: "duplicate",
@@ -269,7 +269,7 @@ func TestIngredientCreate_ExactDuplicate(t *testing.T) {
 }
 
 func TestIngredientCreate_FindByNormalizedNameErr(t *testing.T) {
-	s := NewIngredientService(&IngredientRepositoryMock{})
+	s := NewIngredientService(&IngredientRepositoryMock{}, usageStub{})
 
 	ingredientDTO := models.IngredientDTO{
 		Name: "findbynormalizederror",
@@ -282,7 +282,7 @@ func TestIngredientCreate_FindByNormalizedNameErr(t *testing.T) {
 
 // A near-duplicate (pg_trgm similarity > 0.6) blocks unless force=true.
 func TestIngredientCreate_SimilarBlocksWithoutForce(t *testing.T) {
-	s := NewIngredientService(&IngredientRepositoryMock{})
+	s := NewIngredientService(&IngredientRepositoryMock{}, usageStub{})
 
 	ingredientDTO := models.IngredientDTO{
 		Name: "similar",
@@ -294,7 +294,7 @@ func TestIngredientCreate_SimilarBlocksWithoutForce(t *testing.T) {
 }
 
 func TestIngredientCreate_SimilarForceBypasses(t *testing.T) {
-	s := NewIngredientService(&IngredientRepositoryMock{})
+	s := NewIngredientService(&IngredientRepositoryMock{}, usageStub{})
 
 	ingredientDTO := models.IngredientDTO{
 		Name: "similar",
@@ -307,7 +307,7 @@ func TestIngredientCreate_SimilarForceBypasses(t *testing.T) {
 }
 
 func TestIngredientCreate_FindSimilarErr(t *testing.T) {
-	s := NewIngredientService(&IngredientRepositoryMock{})
+	s := NewIngredientService(&IngredientRepositoryMock{}, usageStub{})
 
 	ingredientDTO := models.IngredientDTO{
 		Name: "findsimilarerror",
@@ -321,7 +321,7 @@ func TestIngredientCreate_FindSimilarErr(t *testing.T) {
 // concurrent create) - the repository's "duplicate" sentinel passes
 // through rather than being masked as "internal server error".
 func TestIngredientCreate_RaceDuplicate(t *testing.T) {
-	s := NewIngredientService(&IngredientRepositoryMock{})
+	s := NewIngredientService(&IngredientRepositoryMock{}, usageStub{})
 
 	ingredientDTO := models.IngredientDTO{
 		Name: "dupecreate",
@@ -332,7 +332,7 @@ func TestIngredientCreate_RaceDuplicate(t *testing.T) {
 }
 
 func TestIngredientCreate_RepoErr(t *testing.T) {
-	s := NewIngredientService(&IngredientRepositoryMock{})
+	s := NewIngredientService(&IngredientRepositoryMock{}, usageStub{})
 
 	ingredientDTO := models.IngredientDTO{
 		Name: "error",
@@ -345,7 +345,7 @@ func TestIngredientCreate_RepoErr(t *testing.T) {
 }
 
 func TestIngredientSuggest_OK(t *testing.T) {
-	s := NewIngredientService(&IngredientRepositoryMock{})
+	s := NewIngredientService(&IngredientRepositoryMock{}, usageStub{})
 
 	result, err := s.Suggest("similar")
 
@@ -354,7 +354,7 @@ func TestIngredientSuggest_OK(t *testing.T) {
 }
 
 func TestIngredientSuggest_EmptyQuery(t *testing.T) {
-	s := NewIngredientService(&IngredientRepositoryMock{})
+	s := NewIngredientService(&IngredientRepositoryMock{}, usageStub{})
 
 	_, err := s.Suggest("")
 
@@ -362,7 +362,7 @@ func TestIngredientSuggest_EmptyQuery(t *testing.T) {
 }
 
 func TestIngredientSuggest_NoMatches(t *testing.T) {
-	s := NewIngredientService(&IngredientRepositoryMock{})
+	s := NewIngredientService(&IngredientRepositoryMock{}, usageStub{})
 
 	result, err := s.Suggest("nomatch")
 
@@ -371,7 +371,7 @@ func TestIngredientSuggest_NoMatches(t *testing.T) {
 }
 
 func TestIngredientSuggest_Err(t *testing.T) {
-	s := NewIngredientService(&IngredientRepositoryMock{})
+	s := NewIngredientService(&IngredientRepositoryMock{}, usageStub{})
 
 	_, err := s.Suggest("findsimilarerror")
 
@@ -379,7 +379,7 @@ func TestIngredientSuggest_Err(t *testing.T) {
 }
 
 func TestIngredientUpdate_Ok(t *testing.T) {
-	s := NewIngredientService(&IngredientRepositoryMock{})
+	s := NewIngredientService(&IngredientRepositoryMock{}, usageStub{})
 
 	ingredientDTO := models.IngredientDTO{
 		ID:   ingredient.ID,
@@ -393,7 +393,7 @@ func TestIngredientUpdate_Ok(t *testing.T) {
 }
 
 func TestIngredientUpdate_NotFoundErr(t *testing.T) {
-	s := NewIngredientService(&IngredientRepositoryMock{})
+	s := NewIngredientService(&IngredientRepositoryMock{}, usageStub{})
 
 	ingredientDTO := models.IngredientDTO{
 		ID:   ingredient.ID,
@@ -407,7 +407,7 @@ func TestIngredientUpdate_NotFoundErr(t *testing.T) {
 }
 
 func TestIngredientUpdate_Err(t *testing.T) {
-	s := NewIngredientService(&IngredientRepositoryMock{})
+	s := NewIngredientService(&IngredientRepositoryMock{}, usageStub{})
 
 	ingredientDTO := models.IngredientDTO{
 		ID:   ingredient.ID,
@@ -421,7 +421,7 @@ func TestIngredientUpdate_Err(t *testing.T) {
 }
 
 func TestIngredientDelete_Ok(t *testing.T) {
-	s := NewIngredientService(&IngredientRepositoryMock{})
+	s := NewIngredientService(&IngredientRepositoryMock{}, usageStub{})
 
 	ingredientDTO := models.IngredientDTO{
 		ID:   ingredient.ID,
@@ -433,7 +433,7 @@ func TestIngredientDelete_Ok(t *testing.T) {
 }
 
 func TestIngredientDelete_NotFoundErr(t *testing.T) {
-	s := NewIngredientService(&IngredientRepositoryMock{})
+	s := NewIngredientService(&IngredientRepositoryMock{}, usageStub{})
 
 	ingredientDTO := models.IngredientDTO{
 		ID:   ingredient.ID,
@@ -446,7 +446,7 @@ func TestIngredientDelete_NotFoundErr(t *testing.T) {
 }
 
 func TestIngredientDelete_Err(t *testing.T) {
-	s := NewIngredientService(&IngredientRepositoryMock{})
+	s := NewIngredientService(&IngredientRepositoryMock{}, usageStub{})
 
 	ingredientDTO := models.IngredientDTO{
 		ID:   ingredient.ID,
