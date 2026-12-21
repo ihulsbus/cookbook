@@ -13,6 +13,7 @@ import (
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
+	hh "github.com/ihulsbus/cookbook/shared/http"
 )
 
 // shutdownTimeout lets running requests finish, including a save that still
@@ -25,7 +26,7 @@ func BFFService(ctx context.Context) {
 	router := gin.New()
 
 	router.Use(middleware.RequestID())
-	router.Use(middleware.Logger(c.Logger))
+	router.Use(hh.RequestLogger(c.Logger))
 	router.Use(gin.Recovery())
 	router.Use(cors.New(c.Cors))
 

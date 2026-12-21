@@ -113,7 +113,7 @@ func (s service) call(ctx context.Context, method, path string, query url.Values
 		req.Header.Set("Content-Type", "application/json")
 	}
 	if caller.RequestID != "" {
-		req.Header.Set("X-Request-ID", caller.RequestID)
+		req.Header.Set(hh.RequestIDHeader, caller.RequestID)
 	}
 	if caller.TraceParent != "" {
 		req.Header.Set("traceparent", caller.TraceParent)

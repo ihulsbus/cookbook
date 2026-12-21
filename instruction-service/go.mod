@@ -41,6 +41,7 @@ require (
 	github.com/goccy/go-json v0.12.0 // indirect
 	github.com/goccy/go-yaml v1.19.2 // indirect
 	github.com/golang-jwt/jwt/v5 v5.3.1 // indirect
+	github.com/ihulsbus/cookbook/shared/http v0.0.1
 	github.com/ihulsbus/cookbook/shared/oidc v0.0.1
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
@@ -89,3 +90,5 @@ replace github.com/ihulsbus/cookbook/shared/models => ../shared/models
 replace github.com/ihulsbus/cookbook/shared/rabbitmq => ../shared/rabbitmq
 
 replace github.com/ihulsbus/cookbook/shared/authz => ../shared/authz
+
+replace github.com/ihulsbus/cookbook/shared/http => ../shared/http

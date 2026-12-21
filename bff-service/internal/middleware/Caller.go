@@ -7,9 +7,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	hh "github.com/ihulsbus/cookbook/shared/http"
 )
-
-const requestIDHeader = "X-Request-ID"
 
 var (
 	// Restricting both keeps a caller from injecting text into the logs of
@@ -22,12 +21,12 @@ var (
 // the caller, and echoes it in the response.
 func RequestID() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		id := c.GetHeader(requestIDHeader)
+		id := c.GetHeader(hh.RequestIDHeader)
 		if !validRequestID.MatchString(id) {
 			id = uuid.NewString()
-			c.Request.Header.Set(requestIDHeader, id)
+			c.Request.Header.Set(hh.RequestIDHeader, id)
 		}
-		c.Header(requestIDHeader, id)
+		c.Header(hh.RequestIDHeader, id)
 		c.Next()
 	}
 }
@@ -39,7 +38,7 @@ func ForwardCaller() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		caller := clients.Caller{
 			Authorization: c.GetHeader("Authorization"),
-			RequestID:     c.GetHeader(requestIDHeader),
+			RequestID:     c.GetHeader(hh.RequestIDHeader),
 		}
 		if trace := c.GetHeader("traceparent"); validTraceParent.MatchString(trace) {
 			caller.TraceParent = trace

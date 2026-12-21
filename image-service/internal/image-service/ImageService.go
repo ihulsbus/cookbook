@@ -3,7 +3,6 @@ package imageservice
 import (
 	"context"
 	c "image-service/internal/config"
-	m "image-service/internal/middleware"
 	"net/http"
 	"strconv"
 	"time"
@@ -29,7 +28,7 @@ func httpServer(ctx context.Context) {
 	router := gin.New()
 	gin.SetMode(gin.ReleaseMode)
 
-	router.Use(m.Logger(c.Logger))
+	router.Use(hh.RequestLogger(c.Logger))
 	router.Use(gin.Recovery())
 	router.Use(cors.New(c.Cors))
 

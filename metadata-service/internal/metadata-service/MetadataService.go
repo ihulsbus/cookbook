@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	c "metadata-service/internal/config"
-	m "metadata-service/internal/middleware"
 	"net/http"
 	"strconv"
 	"time"
@@ -36,7 +35,7 @@ func httpServer(ctx context.Context) {
 	router := gin.New()
 	gin.SetMode(gin.ReleaseMode)
 
-	router.Use(m.Logger(log))
+	router.Use(hh.RequestLogger(log))
 	router.Use(gin.Recovery())
 	router.Use(cors.New(c.Cors))
 
