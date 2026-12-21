@@ -51,15 +51,42 @@ func DeadLetterQueueName(queue string) string {
 	return queue + ".dlq"
 }
 
+// amqpChannel is the part of *amqp.Channel the dead-letter declaration
+// uses, so it can be tested without a broker.
+type amqpChannel interface {
+	ExchangeDeclare(name, kind string, durable, autoDelete, internal, noWait bool, args amqp.Table) error
+	QueueDeclare(name string, durable, autoDelete, exclusive, noWait bool, args amqp.Table) (amqp.Queue, error)
+	QueueBind(name, key, exchange string, noWait bool, args amqp.Table) error
+	Close() error
+}
+
+// amqpDialer opens a channel on a fresh connection to url and returns it
+// with a func that closes that connection.
+type amqpDialer func(url string) (amqpChannel, func() error, error)
+
+func dialAMQP(url string) (amqpChannel, func() error, error) {
+	conn, err := amqp.Dial(url)
+	if err != nil {
+		return nil, nil, err
+	}
+	ch, err := conn.Channel()
+	if err != nil {
+		conn.Close()
+		return nil, nil, err
+	}
+	return ch, conn.Close, nil
+}
+
 // topology describes a consumer queue and its dead-letter counterpart.
 type topology struct {
 	exchange      string
 	queue         string
 	deliveryLimit int
+	dial          amqpDialer
 }
 
 func newTopology(exchange, queue string, opts []ConsumerOption) topology {
-	t := topology{exchange: exchange, queue: queue, deliveryLimit: DefaultDeliveryLimit}
+	t := topology{exchange: exchange, queue: queue, deliveryLimit: DefaultDeliveryLimit, dial: dialAMQP}
 	for _, opt := range opts {
 		opt(&t)
 	}
@@ -82,16 +109,11 @@ func (t topology) queueArgs() rabbitmq.Table {
 // so this uses a short-lived raw AMQP connection. Declarations are
 // idempotent.
 func (t topology) declareDeadLetter(url string) error {
-	conn, err := amqp.Dial(url)
+	ch, closeConn, err := t.dial(url)
 	if err != nil {
-		return fmt.Errorf("dead-letter: dial: %w", err)
+		return fmt.Errorf("dead-letter: connect: %w", err)
 	}
-	defer conn.Close()
-
-	ch, err := conn.Channel()
-	if err != nil {
-		return fmt.Errorf("dead-letter: channel: %w", err)
-	}
+	defer closeConn()
 	defer ch.Close()
 
 	dlx, dlq := DeadLetterExchangeName(t.exchange), DeadLetterQueueName(t.queue)
@@ -126,23 +148,10 @@ func NewConsumer(client *RabbitMQ, queueName string, routingKeys []string, excha
 		return nil, err
 	}
 
-	options := []func(*rabbitmq.ConsumerOptions){
-		rabbitmq.WithConsumerOptionsQueueDurable,
-		rabbitmq.WithConsumerOptionsQueueQuorum,
-		rabbitmq.WithConsumerOptionsQueueArgs(t.queueArgs()),
-		rabbitmq.WithConsumerOptionsExchangeName(exchangeName),
-		rabbitmq.WithConsumerOptionsExchangeDeclare,
-		rabbitmq.WithConsumerOptionsExchangeDurable,
-	}
-
-	for _, key := range routingKeys {
-		options = append(options, rabbitmq.WithConsumerOptionsRoutingKey(key))
-	}
-
 	consumer, err := rabbitmq.NewConsumer(
 		client.Connection,
 		queueName,
-		options...,
+		t.consumerOptions(routingKeys)...,
 	)
 	if err != nil {
 		return nil, err
@@ -154,16 +163,43 @@ func NewConsumer(client *RabbitMQ, queueName string, routingKeys []string, excha
 	runErr := make(chan error, 1)
 	go func() { runErr <- consumer.Run(handler) }()
 
-	select {
-	case err := <-runErr:
-		if err != nil {
-			consumer.Close()
-			return nil, fmt.Errorf("rabbitmq: start consumer %s: %w", queueName, err)
-		}
-	case <-time.After(startupTimeout):
+	if err := awaitStartup(runErr, startupTimeout); err != nil {
+		consumer.Close()
+		return nil, fmt.Errorf("rabbitmq: start consumer %s: %w", queueName, err)
 	}
 
 	return &Consumer{consumer: consumer}, nil
+}
+
+// consumerOptions are the go-rabbitmq options for the main queue: a
+// durable quorum queue with the dead-letter arguments, bound to every
+// routing key on the durable exchange.
+func (t topology) consumerOptions(routingKeys []string) []func(*rabbitmq.ConsumerOptions) {
+	options := []func(*rabbitmq.ConsumerOptions){
+		rabbitmq.WithConsumerOptionsQueueDurable,
+		rabbitmq.WithConsumerOptionsQueueQuorum,
+		rabbitmq.WithConsumerOptionsQueueArgs(t.queueArgs()),
+		rabbitmq.WithConsumerOptionsExchangeName(t.exchange),
+		rabbitmq.WithConsumerOptionsExchangeDeclare,
+		rabbitmq.WithConsumerOptionsExchangeDurable,
+	}
+
+	for _, key := range routingKeys {
+		options = append(options, rabbitmq.WithConsumerOptionsRoutingKey(key))
+	}
+
+	return options
+}
+
+// awaitStartup returns the error Run reports within timeout, or nil if
+// Run is still running (started fine) when the timeout passes.
+func awaitStartup(runErr <-chan error, timeout time.Duration) error {
+	select {
+	case err := <-runErr:
+		return err
+	case <-time.After(timeout):
+		return nil
+	}
 }
 
 // DeliveryCount reports how many times the broker has already delivered

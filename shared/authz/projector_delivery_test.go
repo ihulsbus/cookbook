@@ -36,3 +36,12 @@ func TestProjectorHandleDelivery_Poison(t *testing.T) {
 		})
 	}
 }
+
+func TestProjectorStartConsumerNeedsConnection(t *testing.T) {
+	db, _ := newMockDatabase(t)
+
+	c, err := NewProjector(db).StartConsumer(nil, "svc-recipe-access", "cookbook")
+
+	assert.Nil(t, c)
+	assert.Error(t, err)
+}
