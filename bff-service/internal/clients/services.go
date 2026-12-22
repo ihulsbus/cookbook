@@ -2,11 +2,13 @@ package clients
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
 
 	"github.com/google/uuid"
+	hh "github.com/ihulsbus/cookbook/shared/http"
 	m "github.com/ihulsbus/cookbook/shared/models"
 )
 
@@ -197,10 +199,12 @@ func (c *UserClient) DisplayName(ctx context.Context, id uuid.UUID) (string, err
 }
 
 // ignoreNotFound turns a 404 into success, for services that answer 404 when
-// a recipe simply has no rows. Only valid once the recipe itself is known to
-// be readable.
+// a recipe simply has no rows. A 404 about the recipe itself stays an error:
+// a service can hear of a restored recipe a moment late, and showing it as
+// empty until then would invite the user to save it that way.
 func ignoreNotFound(err error) error {
-	if IsNotFound(err) {
+	var e *Error
+	if errors.As(err, &e) && e.StatusCode == http.StatusNotFound && e.Message != hh.RecipeNotFoundMessage {
 		return nil
 	}
 	return err

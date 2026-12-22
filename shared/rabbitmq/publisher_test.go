@@ -43,6 +43,43 @@ func TestPublishMessage_Success(t *testing.T) {
 	mockPublisher.AssertCalled(t, "Publish", message, []string{testMessage.RoutingKey}, mock.Anything)
 }
 
+// TestPublishersNameTheExchange covers both ways an event is published.
+// Without the exchange the broker accepts the message and drops it, so
+// nothing else reports the mistake.
+func TestPublishersNameTheExchange(t *testing.T) {
+	t.Parallel()
+
+	eventID := uuid.New()
+	tests := map[string]func(*Publisher) error{
+		"directly": func(p *Publisher) error {
+			return p.Publish(Event{RoutingKey: RecipeCreatedRoutingKey, EventID: eventID, SchemaVersion: 1})
+		},
+		"through the outbox relay": func(p *Publisher) error {
+			return (&Relay{publisher: p}).publishRow(OutboxEvent{RoutingKey: RecipeCreatedRoutingKey, EventID: eventID, SchemaVersion: 1})
+		},
+	}
+
+	for name, publish := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var got rabbitmq.PublishOptions
+			mockPublisher := new(MockPublisher)
+			mockPublisher.On("Publish", mock.Anything, []string{RecipeCreatedRoutingKey}, mock.Anything).
+				Run(func(args mock.Arguments) {
+					for _, option := range args.Get(2).([]func(*rabbitmq.PublishOptions)) {
+						option(&got)
+					}
+				}).Return(nil)
+
+			assert.NoError(t, publish(&Publisher{publisher: mockPublisher, exchange: "cookbook"}))
+
+			assert.Equal(t, "cookbook", got.Exchange)
+			assert.EqualValues(t, rabbitmq.Persistent, got.DeliveryMode)
+			assert.Equal(t, rabbitmq.Table{"event_id": eventID.String(), "schema_version": 1}, got.Headers)
+		})
+	}
+}
+
 func TestPublishMessage_MarshalError(t *testing.T) {
 	publisher := &Publisher{}
 

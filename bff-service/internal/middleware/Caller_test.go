@@ -9,6 +9,7 @@ import (
 	"bff-service/internal/clients"
 
 	"github.com/gin-gonic/gin"
+	hh "github.com/ihulsbus/cookbook/shared/http"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -36,7 +37,7 @@ func TestCallerForwarding(t *testing.T) {
 
 			var got clients.Caller
 			router := gin.New()
-			router.Use(RequestID(), ForwardCaller())
+			router.Use(hh.RequestID(), ForwardCaller())
 			router.GET("/", func(c *gin.Context) { got, _ = clients.CallerFromContext(c.Request.Context()) })
 
 			req := httptest.NewRequest(http.MethodGet, "/", nil)

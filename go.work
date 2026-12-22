@@ -5,6 +5,7 @@ use (
 	./image-service
 	./ingredient-service
 	./instruction-service
+	./integration-tests
 	./metadata-service
 	./notification-service
 	./recipe-service

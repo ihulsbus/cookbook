@@ -1,0 +1,148 @@
+//go:build integration
+
+package integration
+
+import (
+	"net/http"
+	"testing"
+
+	"github.com/google/uuid"
+	hh "github.com/ihulsbus/cookbook/shared/http"
+	m "github.com/ihulsbus/cookbook/shared/models"
+	rmq "github.com/ihulsbus/cookbook/shared/rabbitmq"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestCreatedRecipeIsProjected(t *testing.T) {
+	t.Parallel()
+	owner := env.issuer.newUser(t)
+	recipe := createRecipe(t, owner)
+	path := "/api/v2/amount/" + recipe.ID.String()
+
+	amounts := newAmounts(t, owner)
+	created := send(t, owner, http.MethodPost, env.ingredient, path, amounts)
+	require.Equal(t, http.StatusCreated, created.status, string(created.body))
+
+	stored := decode[[]m.AmountDTO](t, send(t, owner, http.MethodGet, env.ingredient, path, nil), http.StatusOK)
+	require.Len(t, stored, 1)
+	assert.Equal(t, amounts[0].IngredientID, stored[0].IngredientID)
+	assert.True(t, amounts[0].Quantity.Equal(stored[0].Quantity))
+}
+
+func TestReadShareGrantsReadButNotWrite(t *testing.T) {
+	t.Parallel()
+	owner, reader := env.issuer.newUser(t), env.issuer.newUser(t)
+	recipe := createRecipe(t, owner)
+	path := "/api/v2/amount/" + recipe.ID.String()
+	amounts := newAmounts(t, owner)
+	created := send(t, owner, http.MethodPost, env.ingredient, path, amounts)
+	require.Equal(t, http.StatusCreated, created.status, string(created.body))
+
+	before := send(t, reader, http.MethodGet, env.ingredient, path, nil)
+	require.Equal(t, http.StatusForbidden, before.status, "the recipe is private until it is shared")
+
+	shared := send(t, owner, http.MethodPut, env.recipe, "/api/v2/recipe/"+recipe.ID.String()+"/shares",
+		m.RecipeShareDTO{TargetType: m.ShareTargetUser, TargetID: reader.id.String(), Permission: m.SharePermissionRead})
+	require.Equal(t, http.StatusOK, shared.status, string(shared.body))
+	waitForProjection(t, env.ingredient, recipe.ID, func(p *projection) bool { return p != nil && len(p.Shares) == 1 })
+
+	read := send(t, reader, http.MethodGet, env.recipe, "/api/v2/recipe/"+recipe.ID.String(), nil)
+	assert.Equal(t, http.StatusOK, read.status, string(read.body))
+	read = send(t, reader, http.MethodGet, env.ingredient, path, nil)
+	assert.Equal(t, http.StatusOK, read.status, string(read.body))
+	write := send(t, reader, http.MethodPut, env.ingredient, path, amounts)
+	assert.Equal(t, http.StatusForbidden, write.status, string(write.body))
+}
+
+// TestDeletedRecipeIsPurgedEverywhere follows a recipe through both steps of a
+// deletion (KIT-40): it first goes to the trash, which blocks access but keeps
+// the data so that it can be restored, and is purged once retention has passed.
+func TestDeletedRecipeIsPurgedEverywhere(t *testing.T) {
+	t.Parallel()
+	owner := env.issuer.newUser(t)
+	recipe := createRecipe(t, owner)
+	id := recipe.ID.String()
+
+	parts := []struct {
+		service *service
+		path    string
+		body    any
+		count   string
+	}{
+		{env.ingredient, "/api/v2/amount/" + id, newAmounts(t, owner), `SELECT count(*) FROM amounts WHERE recipe_id = $1`},
+		{env.instruction, "/api/v2/instruction/" + id, []m.InstructionDTO{{Sequence: 1, Description: "bake"}}, `SELECT count(*) FROM instructions WHERE entity_id = $1`},
+		{env.metadata, "/api/v2/metadata/recipe/" + id, newMetadata(t, owner, recipe.ID), `SELECT count(*) FROM recipe_metadata WHERE recipe_id = $1`},
+	}
+	countRows := func(s *service, query string) (int, error) {
+		var count int
+		err := s.db.QueryRow(t.Context(), query, recipe.ID).Scan(&count)
+		return count, err
+	}
+	for _, part := range parts {
+		created := send(t, owner, http.MethodPost, part.service, part.path, part.body)
+		require.Equal(t, http.StatusCreated, created.status, "%s: %s", part.service.name, created.body)
+	}
+
+	deleted := send(t, owner, http.MethodDelete, env.recipe, "/api/v2/recipe/"+id, nil)
+	require.Equal(t, http.StatusNoContent, deleted.status, string(deleted.body))
+
+	for _, part := range parts {
+		waitForProjection(t, part.service, recipe.ID, func(p *projection) bool { return p != nil && p.Deleted })
+		read := send(t, owner, http.MethodGet, part.service, part.path, nil)
+		assert.Equal(t, http.StatusNotFound, read.status, "%s: %s", part.service.name, read.body)
+		assert.Contains(t, string(read.body), hh.RecipeNotFoundMessage)
+		count, err := countRows(part.service, part.count)
+		require.NoError(t, err)
+		assert.Equal(t, 1, count, "%s must keep the data while the recipe can be restored", part.service.name)
+	}
+
+	// Let the retention window pass.
+	tag, err := env.recipe.db.Exec(t.Context(), `UPDATE recipes SET deleted_at = now() - interval '31 days' WHERE id = $1`, recipe.ID)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, tag.RowsAffected())
+
+	for _, part := range parts {
+		waitForProjection(t, part.service, recipe.ID, func(p *projection) bool { return p == nil })
+		// Same transaction as the projection row, so there is nothing to wait for.
+		count, err := countRows(part.service, part.count)
+		require.NoError(t, err)
+		assert.Zero(t, count, "%s kept data of a purged recipe", part.service.name)
+	}
+}
+
+func TestStaleAndDuplicateEventsAreIgnored(t *testing.T) {
+	t.Parallel()
+	channel := openChannel(t)
+
+	id, owner := uuid.New(), uuid.NewString()
+	event := func(version int64, visibility string) rmq.RecipePayload {
+		return rmq.RecipePayload{ID: id, OwnerID: owner, Visibility: visibility, Version: version}
+	}
+	// Each stale event claims something else, so applying it would show.
+	deletedV2 := event(2, "private")
+	deletedV2.Deleted = true
+
+	publishJSON(t, channel, rmq.RecipeUpdatedRoutingKey, event(3, "public"))
+	publishJSON(t, channel, rmq.RecipeCreatedRoutingKey, event(1, "private")) // late
+	publishJSON(t, channel, rmq.RecipeDeletedRoutingKey, deletedV2)           // late
+	publishJSON(t, channel, rmq.RecipeUpdatedRoutingKey, event(3, "public"))  // duplicate
+	publishJSON(t, channel, rmq.RecipeUpdatedRoutingKey, event(3, "shared"))  // same version
+	waitUntilConsumed(t, channel)
+
+	for _, s := range env.consumers() {
+		row, err := getProjection(t.Context(), s, id)
+		require.NoError(t, err)
+		require.NotNil(t, row, s.name)
+		assert.EqualValues(t, 3, row.Version, s.name)
+		assert.Equal(t, "public", row.Visibility, s.name)
+		assert.False(t, row.Deleted, s.name)
+	}
+
+	// A newer one is still applied.
+	publishJSON(t, channel, rmq.RecipeUpdatedRoutingKey, event(4, "private"))
+	for _, s := range env.consumers() {
+		row := waitForProjection(t, s, id, func(p *projection) bool { return p != nil && p.Version == 4 })
+		assert.Equal(t, "private", row.Visibility, s.name)
+	}
+}

@@ -9,10 +9,6 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
-// RequestIDHeader carries the ID that ties together the log lines of every
-// service involved in one request. bff-service assigns and forwards it.
-const RequestIDHeader = "X-Request-ID"
-
 // RequestLogger logs every handled request: as an error for a 5xx status or a
 // handler error, a warning for 4xx, and info otherwise.
 //
@@ -32,16 +28,16 @@ func RequestLogger(logger logrus.FieldLogger) gin.HandlerFunc {
 		status := c.Writer.Status()
 
 		entry := logger.WithFields(logrus.Fields{
-			"method":     c.Request.Method,
-			"path":       path,
-			"statusCode": status,
-			"clientIP":   c.ClientIP(),
-			"hostname":   hostname,
-			"userAgent":  c.Request.UserAgent(),
-			"latency":    int((latency + time.Millisecond - 1) / time.Millisecond), // rounded up
-			"referer":    c.Request.Referer(),
-			"dataLength": max(c.Writer.Size(), 0),
-			"requestID":  c.GetHeader(RequestIDHeader),
+			"method":       c.Request.Method,
+			"path":         path,
+			"statusCode":   status,
+			"clientIP":     c.ClientIP(),
+			"hostname":     hostname,
+			"userAgent":    c.Request.UserAgent(),
+			"latency":      int((latency + time.Millisecond - 1) / time.Millisecond), // rounded up
+			"referer":      c.Request.Referer(),
+			"dataLength":   max(c.Writer.Size(), 0),
+			requestIDField: c.GetHeader(RequestIDHeader),
 		})
 
 		switch {

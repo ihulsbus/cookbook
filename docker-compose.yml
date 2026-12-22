@@ -270,6 +270,19 @@ services:
       timeout: 10s
       retries: 3
 
+  # Only started with: docker compose --profile monitoring up -d
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    container_name: prometheus
+    profiles: ["monitoring"]
+    ports:
+      - "127.0.0.1:9090:9090"  # no login, so not reachable from other machines
+    volumes:
+      - ./monitoring:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    networks:
+      - cookbook-network
+
 networks:
   cookbook-network:
     driver: bridge
@@ -278,3 +291,4 @@ volumes:
   postgres-data:
   minio-data:
   rabbitmq-data:
+  prometheus-data:

@@ -5,6 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	hh "github.com/ihulsbus/cookbook/shared/http"
 	m "github.com/ihulsbus/cookbook/shared/models"
 	rmq "github.com/ihulsbus/cookbook/shared/rabbitmq"
 )
@@ -47,7 +48,7 @@ func (h InternalHandlers) GetAccess(ctx *gin.Context) {
 			ctx.JSON(http.StatusNotFound, gin.H{"error": "recipe not found"})
 			return
 		default:
-			h.logger.Errorf("internal access lookup failed for recipe %s: %s", recipeID, err.Error())
+			hh.LogWithRequestID(ctx.Request.Context(), h.logger).Errorf("internal access lookup failed for recipe %s: %s", recipeID, err.Error())
 			ctx.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
 			return
 		}

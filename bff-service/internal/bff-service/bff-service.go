@@ -22,12 +22,10 @@ const shutdownTimeout = 30 * time.Second
 
 // BFFService serves until ctx is cancelled.
 func BFFService(ctx context.Context) {
-	gin.SetMode(gin.ReleaseMode)
-	router := gin.New()
+	metrics := hh.NewMetrics()
 
-	router.Use(middleware.RequestID())
-	router.Use(hh.RequestLogger(c.Logger))
-	router.Use(gin.Recovery())
+	gin.SetMode(gin.ReleaseMode)
+	router := hh.NewRouter(c.Logger, metrics)
 	router.Use(cors.New(c.Cors))
 
 	// Health check endpoints (no auth required)

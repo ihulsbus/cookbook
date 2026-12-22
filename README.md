@@ -49,7 +49,9 @@ The `shared/` directory contains common libraries used across all services:
   current by consuming recipe-service's ECST events, plus the
   `Authorizer`/`RequireRecipeAccess` middleware each service uses to check it
 - **healthchecks**: Health check utilities
-- **http**: Common HTTP utilities and middleware
+- **http**: Common HTTP utilities, and the router every service starts from:
+  request IDs, request logging and Prometheus metrics (see
+  [Observability](#observability))
 - **httpclient**: Enhanced HTTP client with retry and circuit breaker patterns
 - **oidc**: Provider-agnostic OIDC authentication (validates tokens against Authentik)
 - **rabbitmq**: RabbitMQ publisher/consumer utilities, plus a transactional
@@ -346,6 +348,39 @@ How the BFF handles failures:
 - **Update**: every part is attempted and reported separately, without
   rollback. Sending the same request again completes it.
 
+## Observability
+
+**Metrics.** Every service serves Prometheus metrics at `/metrics`, on its
+normal port. Neither the ingress nor Traefik routes that path.
+
+| Metric | Meaning |
+|---|---|
+| `http_requests_total{method,route,status}` | Handled requests, without health checks and scrapes |
+| `http_request_duration_seconds{method,route}` | Latency histogram |
+| `authz_projection_misses_total` | Access checks for a recipe the service had not heard of yet. Each one costs a call to recipe-service; a steady rate means events are not arriving |
+| `authz_projection_hits_total` | Access checks answered locally |
+
+The last two only exist in services with a `recipe_access` projection. The
+Helm charts set the `prometheus.io/*` pod annotations.
+
+**Request IDs.** Every request gets an `X-Request-ID`: the caller's, if it is
+valid, or else a new one. It is returned in the response, passed on in calls to
+other services, and logged as `requestID`, so one search finds a request in the
+logs of every service it touched. Events do not carry it.
+
+**Alerts.** [`monitoring/alerts.yml`](monitoring/alerts.yml) has the rules:
+any dead-lettered message, a queue with more than 100 messages for 5 minutes,
+and missing queue metrics. To use them elsewhere than in
+[docker-compose](DOCKER_SETUP.md#monitoring), load that file and scrape
+RabbitMQ the way [`monitoring/prometheus.yml`](monitoring/prometheus.yml) does.
+Sending notifications needs an Alertmanager, which is not set up.
+
+After changing the rules, run their tests:
+
+```bash
+docker run --rm -v "$PWD/monitoring:/work:ro" -w /work --entrypoint promtool prom/prometheus:v3.17.0 test rules alerts_test.yml
+```
+
 ## Development
 
 ### Project Structure
@@ -369,6 +404,8 @@ cookbook/
 │   ├── oidc/              # Authentication (Authentik)
 │   ├── rabbitmq/          # Message queue utilities
 │   └── imageclient/       # Image service client
+├── integration-tests/      # Tests of the event flow between services
+├── monitoring/             # Prometheus config and alert rules
 ├── docker-compose.yml      # Docker Compose configuration
 ├── Cookbook.yaml          # OpenAPI specification
 ├── go.work                # Go workspace configuration
@@ -377,7 +414,7 @@ cookbook/
 
 ### Running Tests
 
-Each service contains comprehensive unit and integration tests:
+Each service has unit tests:
 
 ```bash
 # Run all tests for a specific service
@@ -393,6 +430,22 @@ go test -cover ./...
 # Run tests for all services (from root)
 go test ./...
 ```
+
+The integration tests run the real recipe, ingredient, instruction and
+metadata services against Postgres and RabbitMQ in containers
+([testcontainers](https://golang.testcontainers.org/)). They cover what unit
+tests cannot: that events reach the other services, and what those do with
+them. They need Docker and take about half a minute:
+
+```bash
+cd integration-tests
+go test -tags integration ./...
+```
+
+If they hang while creating containers, Docker's credential helper is probably
+waiting for you to unlock the keychain. The images are public, so you can skip
+it by pointing `DOCKER_CONFIG` at a folder with a `config.json` containing
+`{}`, and `DOCKER_HOST` at your Docker socket.
 
 ### Database Setup
 

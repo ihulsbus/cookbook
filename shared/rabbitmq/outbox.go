@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/wagslane/go-rabbitmq"
 	"gorm.io/gorm"
 )
 
@@ -139,14 +138,5 @@ func (r *Relay) runOnce(ctx context.Context) error {
 }
 
 func (r *Relay) publishRow(row OutboxEvent) error {
-	return r.publisher.publisher.Publish(
-		row.Payload,
-		[]string{row.RoutingKey},
-		rabbitmq.WithPublishOptionsPersistentDelivery,
-		rabbitmq.WithPublishOptionsContentType("application/json"),
-		rabbitmq.WithPublishOptionsHeaders(rabbitmq.Table{
-			"event_id":       row.EventID.String(),
-			"schema_version": row.SchemaVersion,
-		}),
-	)
+	return r.publisher.send(row.Payload, row.RoutingKey, row.EventID, row.SchemaVersion)
 }

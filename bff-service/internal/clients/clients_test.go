@@ -222,6 +222,19 @@ func TestNoRowsIsNotAnError(t *testing.T) {
 	assert.True(t, IsNotFound(err))
 }
 
+// A trashed recipe, or one whose restore the service has not heard of yet, must
+// not look like a recipe without ingredients or steps.
+func TestRecipeNotFoundIsAnError(t *testing.T) {
+	t.Parallel()
+	url, doer, _ := downstream(t, http.StatusNotFound, `{"error":"`+hh.RecipeNotFoundMessage+`"}`)
+
+	_, err := NewIngredientClient(url, doer).Amounts(callerContext(), uuid.New())
+	assert.True(t, IsNotFound(err))
+
+	_, err = NewInstructionClient(url, doer).Instructions(callerContext(), uuid.New())
+	assert.True(t, IsNotFound(err))
+}
+
 func TestBatch(t *testing.T) {
 	t.Parallel()
 	url, doer, requests := downstream(t, http.StatusOK, `{"data":[{}]}`)

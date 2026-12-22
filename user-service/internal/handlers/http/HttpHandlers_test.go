@@ -303,3 +303,16 @@ func TestDeleteHousehold_NotFound(t *testing.T) {
 
 	assert.Equal(t, http.StatusNotFound, w.Code)
 }
+
+func TestListMyHouseholds_PrincipalIsNotAUUID(t *testing.T) {
+	t.Parallel()
+	h := newHandlers(&userServiceMock{})
+
+	w := httptest.NewRecorder()
+	c := authedContext(w, httptest.NewRequest(http.MethodGet, "/", nil))
+	oidc.SetPrincipal(c, &oidc.Principal{UserID: "not-a-uuid"})
+
+	h.ListMyHouseholds(c)
+
+	assert.Equal(t, http.StatusUnauthorized, w.Code)
+}

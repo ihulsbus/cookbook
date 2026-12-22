@@ -6,7 +6,8 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
-	log "github.com/sirupsen/logrus"
+	hh "github.com/ihulsbus/cookbook/shared/http"
+	sharedmodels "github.com/ihulsbus/cookbook/shared/models"
 
 	"user-service/internal/authentik"
 	m "user-service/internal/models"
@@ -41,10 +42,10 @@ type UserRepository interface {
 type UserService struct {
 	authentik AuthentikClient
 	repo      UserRepository
-	logger    *log.Logger
+	logger    sharedmodels.LoggerInterface
 }
 
-func NewUserService(authentikClient AuthentikClient, repo UserRepository, logger *log.Logger) *UserService {
+func NewUserService(authentikClient AuthentikClient, repo UserRepository, logger sharedmodels.LoggerInterface) *UserService {
 	return &UserService{
 		authentik: authentikClient,
 		repo:      repo,
@@ -55,9 +56,9 @@ func NewUserService(authentikClient AuthentikClient, repo UserRepository, logger
 // cacheDisplayName best-effort upserts id's display name into the local
 // cache. Logged, not returned - a cache-write failure shouldn't fail the
 // read it's piggybacking on.
-func (s *UserService) cacheDisplayName(id uuid.UUID, displayName string) {
+func (s *UserService) cacheDisplayName(ctx context.Context, id uuid.UUID, displayName string) {
 	if err := s.repo.UpsertDisplayName(id, displayName); err != nil {
-		s.logger.Warnf("failed to cache display name for %s: %v", id, err)
+		hh.LogWithRequestID(ctx, s.logger).Warnf("failed to cache display name for %s: %v", id, err)
 	}
 }
 
@@ -95,11 +96,11 @@ func (s *UserService) SearchUser(ctx context.Context, query string) (m.UserDTO, 
 
 	dto, err := toUserDTO(au)
 	if err != nil {
-		s.logger.Errorf("%v", err)
+		hh.LogWithRequestID(ctx, s.logger).Errorf("%v", err)
 		return m.UserDTO{}, errors.New("internal server error")
 	}
 
-	s.cacheDisplayName(dto.ID, dto.DisplayName)
+	s.cacheDisplayName(ctx, dto.ID, dto.DisplayName)
 	return dto, nil
 }
 
@@ -120,11 +121,11 @@ func (s *UserService) GetDisplayName(ctx context.Context, id uuid.UUID) (m.UserD
 
 	dto, err := toUserDTO(au)
 	if err != nil {
-		s.logger.Errorf("%v", err)
+		hh.LogWithRequestID(ctx, s.logger).Errorf("%v", err)
 		return m.UserDTO{}, errors.New("internal server error")
 	}
 
-	s.cacheDisplayName(dto.ID, dto.DisplayName)
+	s.cacheDisplayName(ctx, dto.ID, dto.DisplayName)
 	return dto, nil
 }
 
@@ -178,7 +179,7 @@ func (s *UserService) toHouseholdDTO(ctx context.Context, g authentik.Group) (m.
 			return m.HouseholdDTO{}, err
 		}
 
-		s.cacheDisplayName(dto.ID, dto.DisplayName)
+		s.cacheDisplayName(ctx, dto.ID, dto.DisplayName)
 		members = append(members, m.HouseholdMemberDTO{ID: dto.ID, Username: dto.Username, DisplayName: dto.DisplayName})
 	}
 
@@ -207,7 +208,7 @@ func (s *UserService) ListMyHouseholds(ctx context.Context, userID uuid.UUID) ([
 
 		dto, err := s.toHouseholdDTO(ctx, g)
 		if err != nil {
-			s.logger.Errorf("%v", err)
+			hh.LogWithRequestID(ctx, s.logger).Errorf("%v", err)
 			return nil, errors.New("internal server error")
 		}
 		households = append(households, dto)
@@ -251,7 +252,7 @@ func (s *UserService) CreateHousehold(ctx context.Context, ownerID uuid.UUID, na
 
 	dto, err := s.toHouseholdDTO(ctx, created)
 	if err != nil {
-		s.logger.Errorf("%v", err)
+		hh.LogWithRequestID(ctx, s.logger).Errorf("%v", err)
 		return m.HouseholdDTO{}, errors.New("internal server error")
 	}
 	return dto, nil
@@ -269,7 +270,7 @@ func (s *UserService) getOwnedHousehold(ctx context.Context, householdID string,
 
 	ownerID, err := householdOwnerID(g)
 	if err != nil {
-		s.logger.Errorf("household %s has an invalid owner attribute: %v", householdID, err)
+		hh.LogWithRequestID(ctx, s.logger).Errorf("household %s has an invalid owner attribute: %v", householdID, err)
 		return authentik.Group{}, errors.New("internal server error")
 	}
 	if ownerID != requesterID {
@@ -325,7 +326,7 @@ func (s *UserService) AddMember(ctx context.Context, householdID string, request
 
 	dto, err := s.toHouseholdDTO(ctx, g)
 	if err != nil {
-		s.logger.Errorf("%v", err)
+		hh.LogWithRequestID(ctx, s.logger).Errorf("%v", err)
 		return m.HouseholdDTO{}, errors.New("internal server error")
 	}
 	return dto, nil
@@ -374,7 +375,7 @@ func (s *UserService) LeaveHousehold(ctx context.Context, householdID string, us
 
 	ownerID, err := householdOwnerID(g)
 	if err != nil {
-		s.logger.Errorf("household %s has an invalid owner attribute: %v", householdID, err)
+		hh.LogWithRequestID(ctx, s.logger).Errorf("household %s has an invalid owner attribute: %v", householdID, err)
 		return errors.New("internal server error")
 	}
 	if ownerID == userID {

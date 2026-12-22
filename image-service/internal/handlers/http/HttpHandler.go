@@ -80,14 +80,18 @@ func (h HttpHandler) checkRecipeAccess(ctx *gin.Context, principal *oidc.Princip
 	var err error
 	switch perm {
 	case az.PermissionRead:
-		allowed, err = h.authorizer.CanRead(context.Background(), principal, recipeID)
+		allowed, err = h.authorizer.CanRead(ctx.Request.Context(), principal, recipeID)
 	case az.PermissionWrite:
-		allowed, err = h.authorizer.CanWrite(context.Background(), principal, recipeID)
+		allowed, err = h.authorizer.CanWrite(ctx.Request.Context(), principal, recipeID)
 	}
 
 	if err != nil {
 		if errors.Is(err, az.ErrProjectionMiss) {
 			ctx.JSON(http.StatusForbidden, gin.H{"error": "recipe access is not yet known - try again shortly"})
+			return false
+		}
+		if errors.Is(err, az.ErrRecipeDeleted) {
+			ctx.JSON(http.StatusNotFound, gin.H{"error": hh.RecipeNotFoundMessage})
 			return false
 		}
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "authorization check failed"})

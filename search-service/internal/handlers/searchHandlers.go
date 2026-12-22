@@ -37,7 +37,7 @@ func (h *SearchHandlers) Search(ctx *gin.Context) {
 	// authorization/visibility filtering; this service does none itself.
 	token := ctx.GetHeader("Authorization")
 
-	searchResult, err = h.service.Search(ctx, searchRequest, token)
+	searchResult, err = h.service.Search(ctx.Request.Context(), searchRequest, token)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return

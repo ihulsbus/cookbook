@@ -13,10 +13,14 @@ type PublisherInterface interface {
 	Close()
 }
 
+// Publisher publishes events to one exchange.
 type Publisher struct {
 	publisher PublisherInterface
+	exchange  string
 }
 
+// NewPublisher declares exchangeName as a durable exchange and returns a
+// Publisher for it.
 func NewPublisher(conn *rabbitmq.Conn, exchangeName string) (*Publisher, error) {
 	publisher, err := rabbitmq.NewPublisher(
 		conn,
@@ -29,7 +33,7 @@ func NewPublisher(conn *rabbitmq.Conn, exchangeName string) (*Publisher, error) 
 		return nil, err
 	}
 
-	return &Publisher{publisher: publisher}, nil
+	return &Publisher{publisher: publisher, exchange: exchangeName}, nil
 }
 
 // Publish marshals event.Payload and sends it to event.RoutingKey.
@@ -49,14 +53,23 @@ func (p *Publisher) Publish(event Event) error {
 		eventID = uuid.Must(uuid.NewV7())
 	}
 
+	return p.send(message, event.RoutingKey, eventID, event.SchemaVersion)
+}
+
+// send publishes one message to the publisher's exchange. The exchange has to
+// be named per message: the one passed to rabbitmq.NewPublisher is only
+// declared, and a message without one goes to the default exchange, where
+// nothing is bound to our routing keys and the broker silently drops it.
+func (p *Publisher) send(body []byte, routingKey string, eventID uuid.UUID, schemaVersion int) error {
 	return p.publisher.Publish(
-		message,
-		[]string{event.RoutingKey},
+		body,
+		[]string{routingKey},
+		rabbitmq.WithPublishOptionsExchange(p.exchange),
 		rabbitmq.WithPublishOptionsPersistentDelivery,
 		rabbitmq.WithPublishOptionsContentType("application/json"),
 		rabbitmq.WithPublishOptionsHeaders(rabbitmq.Table{
 			"event_id":       eventID.String(),
-			"schema_version": event.SchemaVersion,
+			"schema_version": schemaVersion,
 		}),
 	)
 }

@@ -28,11 +28,11 @@ func IngredientService(ctx context.Context) {
 }
 
 func httpServer(ctx context.Context) {
-	router := gin.New()
-	gin.SetMode(gin.ReleaseMode)
+	metrics := hh.NewMetrics()
+	metrics.AddProjectionLookups(c.Authorizer)
 
-	router.Use(hh.RequestLogger(c.Logger))
-	router.Use(gin.Recovery())
+	gin.SetMode(gin.ReleaseMode)
+	router := hh.NewRouter(c.Logger, metrics)
 	router.Use(cors.New(c.Cors))
 
 	// Health check endpoints (no auth required)
