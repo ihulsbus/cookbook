@@ -6,7 +6,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
-	log "github.com/sirupsen/logrus"
+	hh "github.com/ihulsbus/cookbook/shared/http"
+	sharedmodels "github.com/ihulsbus/cookbook/shared/models"
 
 	"github.com/ihulsbus/cookbook/shared/oidc"
 
@@ -29,10 +30,10 @@ type UserService interface {
 
 type HttpHandlers struct {
 	userService UserService
-	logger      *log.Logger
+	logger      sharedmodels.LoggerInterface
 }
 
-func NewHttpHandlers(userService UserService, logger *log.Logger) *HttpHandlers {
+func NewHttpHandlers(userService UserService, logger sharedmodels.LoggerInterface) *HttpHandlers {
 	return &HttpHandlers{
 		userService: userService,
 		logger:      logger,
@@ -51,7 +52,7 @@ func (h HttpHandlers) principalID(ctx *gin.Context) (uuid.UUID, bool) {
 
 	id, err := uuid.Parse(p.UserID)
 	if err != nil {
-		h.logger.Errorf("principal sub %q is not a UUID: %s", p.UserID, err.Error())
+		hh.LogWithRequestID(ctx.Request.Context(), h.logger).Errorf("principal sub %q is not a UUID: %s", p.UserID, err.Error())
 		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "invalid principal"})
 		return uuid.Nil, false
 	}

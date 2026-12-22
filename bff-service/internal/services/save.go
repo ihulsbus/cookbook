@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	hh "github.com/ihulsbus/cookbook/shared/http"
 	m "github.com/ihulsbus/cookbook/shared/models"
 )
 
@@ -88,7 +89,7 @@ func (s *SaveService) Create(ctx context.Context, input RecipeInput) (SaveResult
 		if _, refused := refusal(err); refused {
 			return SaveResult{}, err
 		}
-		return SaveResult{}, s.recipeFailed(steps, nil, err)
+		return SaveResult{}, s.recipeFailed(ctx, steps, nil, err)
 	}
 
 	result := SaveResult{RecipeID: &recipe.ID, Parts: []PartResult{{Part: PartRecipe, Status: StatusSaved}}}
@@ -99,7 +100,7 @@ func (s *SaveService) Create(ctx context.Context, input RecipeInput) (SaveResult
 		}
 
 		if err := step.run(ctx, recipe.ID); err != nil {
-			result.Parts = append(result.Parts, s.failed(recipe.ID, step.part, err))
+			result.Parts = append(result.Parts, s.failed(ctx, recipe.ID, step.part, err))
 			result.Parts = append(result.Parts, notAttempted(steps[i+1:])...)
 			result.Error = "the recipe could not be saved"
 			result.FailedStep = step.part
@@ -125,7 +126,7 @@ func (s *SaveService) compensate(ctx context.Context, id uuid.UUID) bool {
 	defer cancel()
 
 	if err := s.Recipes.Delete(ctx, id); err != nil {
-		s.Logger.Errorf("could not roll back incomplete recipe %s: %v", id, err)
+		hh.LogWithRequestID(ctx, s.Logger).Errorf("could not roll back incomplete recipe %s: %v", id, err)
 		return false
 	}
 	return true
@@ -147,7 +148,7 @@ func (s *SaveService) Update(ctx context.Context, id uuid.UUID, input RecipeInpu
 		if _, refused := refusal(err); refused {
 			return SaveResult{}, err
 		}
-		return SaveResult{}, s.recipeFailed(steps, &id, err)
+		return SaveResult{}, s.recipeFailed(ctx, steps, &id, err)
 	}
 
 	outcomes := make([]PartResult, len(steps))
@@ -159,7 +160,7 @@ func (s *SaveService) Update(ctx context.Context, id uuid.UUID, input RecipeInpu
 		}
 		wg.Go(func() {
 			if err := step.run(ctx, id); err != nil {
-				outcomes[i] = s.failed(id, step.part, err)
+				outcomes[i] = s.failed(ctx, id, step.part, err)
 				return
 			}
 			outcomes[i] = PartResult{Part: step.part, Status: StatusSaved}
@@ -182,8 +183,8 @@ func (s *SaveService) Update(ctx context.Context, id uuid.UUID, input RecipeInpu
 }
 
 // recipeFailed reports that the first step failed, so no other was tried.
-func (s *SaveService) recipeFailed(steps []step, id *uuid.UUID, err error) error {
-	s.Logger.Errorf("save failed at %s: %v", PartRecipe, err)
+func (s *SaveService) recipeFailed(ctx context.Context, steps []step, id *uuid.UUID, err error) error {
+	hh.LogWithRequestID(ctx, s.Logger).Errorf("save failed at %s: %v", PartRecipe, err)
 	return &SaveError{Result: SaveResult{
 		RecipeID:   id,
 		Parts:      append([]PartResult{{Part: PartRecipe, Status: StatusFailed, Error: "service unavailable"}}, notAttempted(steps)...),
@@ -192,8 +193,8 @@ func (s *SaveService) recipeFailed(steps []step, id *uuid.UUID, err error) error
 	}}
 }
 
-func (s *SaveService) failed(id uuid.UUID, part Part, err error) PartResult {
-	s.Logger.Errorf("saving %s of recipe %s failed: %v", part, id, err)
+func (s *SaveService) failed(ctx context.Context, id uuid.UUID, part Part, err error) PartResult {
+	hh.LogWithRequestID(ctx, s.Logger).Errorf("saving %s of recipe %s failed: %v", part, id, err)
 
 	message, refused := refusal(err)
 	if !refused {

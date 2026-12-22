@@ -1,0 +1,67 @@
+# Run with: promtool test rules alerts_test.yml
+rule_files:
+- alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+- name: dead letters alert at once, and only for the queue that has them
+  interval: 1m
+  input_series:
+  - series: 'rabbitmq_detailed_queue_messages{queue="image-service-recipe-access.dlq"}'
+    values: '0 1 1'
+  - series: 'rabbitmq_detailed_queue_messages{queue="metadata-service-recipe-access.dlq"}'
+    values: '0 0 0'
+  alert_rule_test:
+  - eval_time: 0m
+    alertname: DeadLetteredMessages
+  - eval_time: 1m
+    alertname: DeadLetteredMessages
+    exp_alerts:
+    - exp_labels:
+        severity: critical
+        queue: image-service-recipe-access.dlq
+      exp_annotations:
+        summary: "1 dead-lettered message(s) in image-service-recipe-access.dlq"
+        description: "A consumer could not process these events, so its data may be out of date. See the dead-letter runbook in shared/rabbitmq/README.md."
+
+- name: a backlog alerts only when it lasts, and never for a dead-letter queue
+  interval: 1m
+  input_series:
+  - series: 'rabbitmq_detailed_queue_messages{queue="short-burst"}'
+    values: '500 500 0x10'
+  - series: 'rabbitmq_detailed_queue_messages{queue="stuck"}'
+    values: '101x12'
+  - series: 'rabbitmq_detailed_queue_messages{queue="stuck.dlq"}'
+    values: '500x12'
+  - series: 'rabbitmq_detailed_queue_messages{queue="at-the-limit"}'
+    values: '100x12'
+  alert_rule_test:
+  - eval_time: 4m
+    alertname: QueueBacklog
+  - eval_time: 6m
+    alertname: QueueBacklog
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        queue: stuck
+      exp_annotations:
+        summary: "101 messages waiting in stuck"
+        description: "The consumer is down or cannot keep up. Until it catches up, the service checks access against old recipe data."
+
+- name: missing metrics alert
+  interval: 1m
+  input_series:
+  - series: 'up{job="rabbitmq"}'
+    values: '0x10'
+  alert_rule_test:
+  - eval_time: 4m
+    alertname: QueueMetricsMissing
+  - eval_time: 6m
+    alertname: QueueMetricsMissing
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+      exp_annotations:
+        summary: "No RabbitMQ queue metrics"
+        description: "RabbitMQ is down or not being scraped, so the other queue alerts cannot fire."

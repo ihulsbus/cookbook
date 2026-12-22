@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 
+	hh "github.com/ihulsbus/cookbook/shared/http"
 	m "github.com/ihulsbus/cookbook/shared/models"
 )
 
@@ -33,6 +34,7 @@ func (r *RecipeRepository) Query(ctx context.Context, req m.SearchRequest, token
 		return results, err
 	}
 	httpReq.Header.Set("Authorization", token)
+	hh.ForwardRequestID(httpReq)
 
 	resp, err := http.DefaultClient.Do(httpReq)
 	if err != nil {

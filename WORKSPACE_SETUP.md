@@ -53,6 +53,10 @@ cookbook/
 │   ├── go.sum
 │   └── cmd/main.go
 │
+├── integration-tests/              # Needs Docker: go test -tags integration ./...
+│   ├── go.mod
+│   └── go.sum
+│
 └── shared/                         # Shared modules
     ├── cache/
     │   ├── go.mod

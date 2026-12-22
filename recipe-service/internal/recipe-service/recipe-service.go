@@ -19,19 +19,21 @@ var (
 func RecipeService(ctx context.Context) {
 	go c.OutboxRelay.Start(ctx)
 	log.Info("Outbox started")
-	go internalHttpServer(ctx)
 
-	httpServer(ctx)
+	gin.SetMode(gin.ReleaseMode)
+	// One set for both servers, so one scrape covers the internal API too.
+	metrics := hh.NewMetrics()
+	go internalHttpServer(ctx, metrics)
+
+	httpServer(ctx, metrics)
 }
 
 // internalHttpServer serves recipe-service's internal-only API on its own
 // port, with no auth/CORS middleware - for other services' shared/authz
 // instances to call from inside the cluster, not for clients. This port
 // must stay out of ingress.hosts[].paths in k8s/values.yaml.
-func internalHttpServer(ctx context.Context) {
-	router := gin.New()
-	router.Use(hh.RequestLogger(log))
-	router.Use(gin.Recovery())
+func internalHttpServer(ctx context.Context, metrics *hh.Metrics) {
+	router := hh.NewRouter(log, metrics)
 
 	internal := router.Group("/internal/v1")
 	{
@@ -57,12 +59,8 @@ func internalHttpServer(ctx context.Context) {
 	}
 }
 
-func httpServer(ctx context.Context) {
-	router := gin.New()
-	gin.SetMode(gin.ReleaseMode)
-
-	router.Use(hh.RequestLogger(log))
-	router.Use(gin.Recovery())
+func httpServer(ctx context.Context, metrics *hh.Metrics) {
+	router := hh.NewRouter(log, metrics)
 	router.Use(cors.New(c.Cors))
 
 	// Health check endpoints (no auth required)

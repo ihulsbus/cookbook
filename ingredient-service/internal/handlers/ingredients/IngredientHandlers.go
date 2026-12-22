@@ -48,7 +48,7 @@ func (h IngredientHandlers) principalID(ctx *gin.Context) (uuid.UUID, bool) {
 
 	id, err := uuid.Parse(p.UserID)
 	if err != nil {
-		h.logger.Errorf("principal sub %q is not a UUID: %s", p.UserID, err.Error())
+		hh.LogWithRequestID(ctx.Request.Context(), h.logger).Errorf("principal sub %q is not a UUID: %s", p.UserID, err.Error())
 		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "invalid principal"})
 		return uuid.Nil, false
 	}

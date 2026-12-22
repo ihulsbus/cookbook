@@ -626,3 +626,16 @@ func TestIngredientGetAll_Batch(t *testing.T) {
 		})
 	}
 }
+
+func TestIngredientCreate_PrincipalIsNotAUUID(t *testing.T) {
+	t.Parallel()
+	h := NewIngredientHandlers(&IngredientServiceMock{}, &LoggerInterfaceMock{})
+
+	w := httptest.NewRecorder()
+	c := authedContext(w, httptest.NewRequest(http.MethodPost, "/", nil))
+	oidc.SetPrincipal(c, &oidc.Principal{UserID: "not-a-uuid"})
+
+	h.Create(c)
+
+	assert.Equal(t, http.StatusUnauthorized, w.Code)
+}

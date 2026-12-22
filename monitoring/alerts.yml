@@ -1,0 +1,33 @@
+# Prometheus alerting rules for RabbitMQ. They need the per-queue metrics that
+# prometheus.yml scrapes from /metrics/detailed; RabbitMQ's default /metrics
+# only has totals over all queues.
+groups:
+- name: rabbitmq
+  rules:
+  - alert: DeadLetteredMessages
+    # No `for`: a dead-lettered message stays until someone deals with it.
+    expr: rabbitmq_detailed_queue_messages{queue=~".+[.]dlq"} > 0
+    labels:
+      severity: critical
+    annotations:
+      summary: "{{ $value }} dead-lettered message(s) in {{ $labels.queue }}"
+      description: "A consumer could not process these events, so its data may be out of date. See the dead-letter runbook in shared/rabbitmq/README.md."
+
+  - alert: QueueBacklog
+    expr: rabbitmq_detailed_queue_messages{queue!~".+[.]dlq"} > 100
+    for: 5m
+    labels:
+      severity: warning
+    annotations:
+      summary: "{{ $value }} messages waiting in {{ $labels.queue }}"
+      description: "The consumer is down or cannot keep up. Until it catches up, the service checks access against old recipe data."
+
+  # Without this, losing the metrics would look the same as healthy queues.
+  - alert: QueueMetricsMissing
+    expr: absent(rabbitmq_detailed_queue_messages)
+    for: 5m
+    labels:
+      severity: warning
+    annotations:
+      summary: "No RabbitMQ queue metrics"
+      description: "RabbitMQ is down or not being scraped, so the other queue alerts cannot fire."

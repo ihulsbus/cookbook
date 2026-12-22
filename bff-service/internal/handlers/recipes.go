@@ -145,7 +145,7 @@ func (h *RecipeHandlers) fail(ctx *gin.Context, err error) {
 	case errors.As(err, &downstream) && downstream.IsClientError():
 		ctx.JSON(downstream.StatusCode, gin.H{"error": downstream.Message})
 	default:
-		h.logger.Errorf("%s %s failed: %v", ctx.Request.Method, ctx.FullPath(), err)
+		hh.LogWithRequestID(ctx.Request.Context(), h.logger).Errorf("%s %s failed: %v", ctx.Request.Method, ctx.FullPath(), err)
 		ctx.JSON(http.StatusBadGateway, gin.H{"error": services.ErrUpstream.Error()})
 	}
 }

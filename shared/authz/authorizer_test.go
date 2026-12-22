@@ -4,12 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"regexp"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	hh "github.com/ihulsbus/cookbook/shared/http"
 	rmq "github.com/ihulsbus/cookbook/shared/rabbitmq"
+	logtest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
 	"gorm.io/gorm"
 
@@ -178,6 +183,32 @@ func TestAuthorizer_CanRead_ProjectionMiss_FallbackFails(t *testing.T) {
 	assert.ErrorIs(t, err, ErrProjectionMiss)
 }
 
+// TestAuthorizer_ProjectionMiss_LogsRequestID checks both lines a failed
+// fallback produces, reached the way a request reaches them.
+func TestAuthorizer_ProjectionMiss_LogsRequestID(t *testing.T) {
+	t.Parallel()
+	db, mock := newMockDatabase(t)
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "recipe_accesses" WHERE recipe_id = $1`)).
+		WillReturnError(gorm.ErrRecordNotFound)
+	logger, hook := logtest.NewNullLogger()
+	a := NewAuthorizer(db, logger)
+	a.SetMissFallback(func(context.Context, uuid.UUID) error { return errors.New("recipe-service unreachable") })
+
+	router := gin.New()
+	router.Use(hh.RequestID(), func(c *gin.Context) { oidc.SetPrincipal(c, &oidc.Principal{UserID: "owner-1"}) })
+	router.GET("/:id", a.RequireRecipeAccess("id", PermissionRead))
+	req := httptest.NewRequest(http.MethodGet, "/"+uuid.NewString(), nil)
+	req.Header.Set(hh.RequestIDHeader, "req-1")
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusForbidden, w.Code)
+	assert.Len(t, hook.AllEntries(), 2)
+	for _, entry := range hook.AllEntries() {
+		assert.Equal(t, "req-1", entry.Data["requestID"], entry.Message)
+	}
+}
+
 func TestAuthorizer_CanRead_DeletedRecipe(t *testing.T) {
 	db, mock := newMockDatabase(t)
 	a := NewAuthorizer(db, loggerMock{})
@@ -192,6 +223,30 @@ func TestAuthorizer_CanRead_DeletedRecipe(t *testing.T) {
 	allowed, err := a.CanRead(context.Background(), principal, recipeID)
 
 	assert.False(t, allowed)
-	assert.Error(t, err)
-	assert.NotErrorIs(t, err, ErrProjectionMiss)
+	assert.ErrorIs(t, err, ErrRecipeDeleted)
+}
+
+// The owner gets the same answer as from recipe-service.
+func TestRequireRecipeAccess_DeletedRecipe(t *testing.T) {
+	t.Parallel()
+
+	for _, perm := range []Permission{PermissionRead, PermissionWrite} {
+		t.Run(string(perm), func(t *testing.T) {
+			t.Parallel()
+			db, mock := newMockDatabase(t)
+			recipeID := uuid.New()
+			mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "recipe_accesses" WHERE recipe_id = $1`)).
+				WillReturnRows(sqlmock.NewRows([]string{"recipe_id", "owner_id", "visibility", "version", "deleted"}).
+					AddRow(recipeID, "owner-1", "private", 1000, true))
+
+			router := gin.New()
+			router.Use(func(c *gin.Context) { oidc.SetPrincipal(c, &oidc.Principal{UserID: "owner-1"}) })
+			router.GET("/:id", NewAuthorizer(db, loggerMock{}).RequireRecipeAccess("id", perm), func(c *gin.Context) { c.Status(http.StatusOK) })
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/"+recipeID.String(), nil))
+
+			assert.Equal(t, http.StatusNotFound, w.Code)
+			assert.JSONEq(t, `{"error":"recipe not found"}`, w.Body.String())
+		})
+	}
 }

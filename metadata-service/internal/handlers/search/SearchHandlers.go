@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	hh "github.com/ihulsbus/cookbook/shared/http"
 	"github.com/ihulsbus/cookbook/shared/models"
 	"github.com/ihulsbus/cookbook/shared/oidc"
 )
@@ -38,7 +39,7 @@ func (h *SearchHandlers) principal(ctx *gin.Context) (*oidc.Principal, bool) {
 	}
 
 	if _, err := uuid.Parse(principal.UserID); err != nil {
-		h.logger.Errorf("principal sub %q is not a UUID: %s", principal.UserID, err.Error())
+		hh.LogWithRequestID(ctx.Request.Context(), h.logger).Errorf("principal sub %q is not a UUID: %s", principal.UserID, err.Error())
 		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "invalid principal"})
 		return nil, false
 	}

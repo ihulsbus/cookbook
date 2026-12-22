@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	hh "github.com/ihulsbus/cookbook/shared/http"
 	rmq "github.com/ihulsbus/cookbook/shared/rabbitmq"
 	"gorm.io/gorm"
 
@@ -29,6 +30,10 @@ const (
 // the request landed right after recipe.created but before the event was
 // consumed. See SetMissFallback.
 var ErrProjectionMiss = errors.New("authz: no projection for recipe")
+
+// ErrRecipeDeleted means the recipe is in the trash. Its data is kept, since
+// it can still be restored, but nobody may use it until then.
+var ErrRecipeDeleted = errors.New("authz: recipe deleted")
 
 type LoggerInterface interface {
 	Warnf(format string, args ...interface{})
@@ -101,14 +106,15 @@ func (a *Authorizer) lookup(ctx context.Context, recipeID uuid.UUID) (*RecipeAcc
 
 	atomic.AddUint64(&a.missCount, 1)
 	misses := atomic.LoadUint64(&a.missCount)
-	a.logger.Warnf("authz: projection miss for recipe %s (total misses so far: %d)", recipeID, misses)
+	logger := hh.LogWithRequestID(ctx, a.logger)
+	logger.Warnf("authz: projection miss for recipe %s (total misses so far: %d)", recipeID, misses)
 
 	if a.onMiss == nil {
 		return nil, err
 	}
 
 	if fbErr := a.onMiss(ctx, recipeID); fbErr != nil {
-		a.logger.Errorf("authz: projection-miss fallback failed for recipe %s: %v", recipeID, fbErr)
+		logger.Errorf("authz: projection-miss fallback failed for recipe %s: %v", recipeID, fbErr)
 		return nil, err
 	}
 
@@ -126,7 +132,7 @@ func (a *Authorizer) fetch(ctx context.Context, recipeID uuid.UUID) (*RecipeAcce
 		return nil, err
 	}
 	if row.Deleted {
-		return nil, errors.New("authz: recipe deleted")
+		return nil, ErrRecipeDeleted
 	}
 
 	return &row, nil
@@ -233,6 +239,10 @@ func (a *Authorizer) requireRecipeAccess(perm Permission, extractID func(*gin.Co
 		if err != nil {
 			if errors.Is(err, ErrProjectionMiss) {
 				c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "recipe access is not yet known - try again shortly"})
+				return
+			}
+			if errors.Is(err, ErrRecipeDeleted) {
+				c.AbortWithStatusJSON(http.StatusNotFound, gin.H{"error": hh.RecipeNotFoundMessage})
 				return
 			}
 			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "authorization check failed"})

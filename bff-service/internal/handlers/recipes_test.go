@@ -16,6 +16,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	hh "github.com/ihulsbus/cookbook/shared/http"
 	hc "github.com/ihulsbus/cookbook/shared/httpclient"
 	m "github.com/ihulsbus/cookbook/shared/models"
 	"github.com/ihulsbus/cookbook/shared/oidc"
@@ -56,7 +57,7 @@ func (s *stub) Update(context.Context, uuid.UUID, services.RecipeInput) (service
 // serve routes one request to h, authenticated as userID unless it is empty.
 func serve(h *RecipeHandlers, userID, method, target, body string) *httptest.ResponseRecorder {
 	router := gin.New()
-	router.Use(middleware.RequestID(), func(c *gin.Context) {
+	router.Use(hh.RequestID(), func(c *gin.Context) {
 		if userID != "" {
 			oidc.SetPrincipal(c, &oidc.Principal{UserID: userID})
 		}

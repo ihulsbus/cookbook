@@ -51,7 +51,7 @@ func (h HttpHandlers) principal(ctx *gin.Context) (uuid.UUID, []string, bool) {
 
 	id, err := uuid.Parse(p.UserID)
 	if err != nil {
-		h.logger.Errorf("principal sub %q is not a UUID: %s", p.UserID, err.Error())
+		hh.LogWithRequestID(ctx.Request.Context(), h.logger).Errorf("principal sub %q is not a UUID: %s", p.UserID, err.Error())
 		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "invalid principal"})
 		return uuid.Nil, nil, false
 	}
@@ -148,7 +148,7 @@ func (h HttpHandlers) Create(ctx *gin.Context) {
 	var err error
 
 	if err = ctx.ShouldBindJSON(&recipeDTO); err != nil {
-		h.logger.Errorf("failed to bind JSON to DTO: %s", err.Error())
+		hh.LogWithRequestID(ctx.Request.Context(), h.logger).Errorf("failed to bind JSON to DTO: %s", err.Error())
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "unexpected JSON input"})
 		return
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/ihulsbus/cookbook/shared/models"
 	"github.com/ihulsbus/cookbook/shared/oidc"
+	logtest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -141,4 +142,20 @@ func TestSearch_SearchErr(t *testing.T) {
 
 	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
 	assert.Equal(t, `{"error":"error"}`, string(body))
+}
+
+func TestSearch_PrincipalIsNotAUUID(t *testing.T) {
+	t.Parallel()
+	logger, hook := logtest.NewNullLogger()
+	h := NewSearchHandlers(&SearchServiceMock{}, logger)
+
+	w := httptest.NewRecorder()
+	c := authedContext(w, httptest.NewRequest(http.MethodGet, "/", nil))
+	oidc.SetPrincipal(c, &oidc.Principal{UserID: "not-a-uuid"})
+
+	h.GetAllMetadata(c)
+
+	assert.Equal(t, http.StatusUnauthorized, w.Code)
+	assert.Equal(t, `{"error":"invalid principal"}`, w.Body.String())
+	assert.Len(t, hook.AllEntries(), 1)
 }

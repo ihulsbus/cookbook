@@ -136,9 +136,9 @@ func (s *ReadService) Recipe(ctx context.Context, id uuid.UUID) (FullRecipe, err
 	if len(metadata) > 0 {
 		full.Metadata = &metadata[0]
 	}
-	full.Warnings = s.warn(full.Warnings, PartNames, "some ingredient or unit names could not be loaded", namesErr)
-	full.Warnings = s.warn(full.Warnings, PartMetadata, "metadata could not be loaded", metadataErr)
-	full.Warnings = s.warn(full.Warnings, PartImages, "images could not be loaded", imagesErr)
+	full.Warnings = s.warn(ctx, full.Warnings, PartNames, "some ingredient or unit names could not be loaded", namesErr)
+	full.Warnings = s.warn(ctx, full.Warnings, PartMetadata, "metadata could not be loaded", metadataErr)
+	full.Warnings = s.warn(ctx, full.Warnings, PartImages, "images could not be loaded", imagesErr)
 
 	return full, nil
 }
@@ -294,9 +294,9 @@ func (s *ReadService) Browse(ctx context.Context, callerID uuid.UUID, q BrowseQu
 		}
 	}
 
-	warnings = s.warn(warnings, PartMetadata, "tags and preparation times could not be loaded", metadataErr)
-	warnings = s.warn(warnings, PartImages, "cover images could not be loaded", imagesErr)
-	warnings = s.warn(warnings, PartOwners, "some owner names could not be loaded", ownersErr)
+	warnings = s.warn(ctx, warnings, PartMetadata, "tags and preparation times could not be loaded", metadataErr)
+	warnings = s.warn(ctx, warnings, PartImages, "cover images could not be loaded", imagesErr)
+	warnings = s.warn(ctx, warnings, PartOwners, "some owner names could not be loaded", ownersErr)
 
 	return CardPage{
 		PaginatedResponse: m.PaginatedResponse[RecipeCard]{Data: cards, Pagination: page.Pagination},
@@ -332,11 +332,11 @@ func (s *ReadService) ownerNames(ctx context.Context, ids []uuid.UUID) (map[uuid
 }
 
 // warn logs err and appends a warning for part, or does nothing on success.
-func (s *ReadService) warn(warnings []Warning, part Part, message string, err error) []Warning {
+func (s *ReadService) warn(ctx context.Context, warnings []Warning, part Part, message string, err error) []Warning {
 	if err == nil {
 		return warnings
 	}
-	s.Logger.Warnf("degraded response, %s: %v", part, err)
+	hh.LogWithRequestID(ctx, s.Logger).Warnf("degraded response, %s: %v", part, err)
 	return append(warnings, Warning{Part: part, Message: message})
 }
 

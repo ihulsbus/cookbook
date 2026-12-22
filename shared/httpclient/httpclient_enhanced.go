@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	hh "github.com/ihulsbus/cookbook/shared/http"
 	"github.com/sony/gobreaker"
 )
 
@@ -149,13 +150,16 @@ func NewInternalHTTPClient(
 // Do sends req through the circuit breaker, retrying connection errors and
 // 5xx answers with exponential backoff. Only idempotent methods are retried:
 // repeating a POST whose first attempt did get through would apply it twice.
-// Cancelling req's context stops both the request and the retries.
+// Cancelling req's context stops both the request and the retries. The request
+// ID in that context, if any, is forwarded.
 func (h *EnhancedHTTPClient) Do(req *http.Request) (*http.Response, error) {
 	if !h.SkipAuth {
 		if err := h.ensureAuthToken(); err != nil {
 			return nil, fmt.Errorf("failed to ensure auth token: %w", err)
 		}
 	}
+
+	hh.ForwardRequestID(req)
 
 	result, err := h.CircuitBreaker.Execute(func() (interface{}, error) {
 		return h.doWithRetry(req)
@@ -169,6 +173,7 @@ func (h *EnhancedHTTPClient) Do(req *http.Request) (*http.Response, error) {
 }
 
 func (h *EnhancedHTTPClient) doWithRetry(req *http.Request) (*http.Response, error) {
+	logger := hh.LogWithRequestID(req.Context(), h.Logger)
 	var lastErr error
 	backoff := h.RetryConfig.InitialBackoff
 
@@ -198,7 +203,7 @@ func (h *EnhancedHTTPClient) doWithRetry(req *http.Request) (*http.Response, err
 		if resp != nil {
 			statusCode = resp.StatusCode
 		}
-		h.Logger.Debugf("HTTP request: method=%s, url=%s, attempt=%d/%d, duration=%s, status=%d, error=%v",
+		logger.Debugf("HTTP request: method=%s, url=%s, attempt=%d/%d, duration=%s, status=%d, error=%v",
 			clonedReq.Method, clonedReq.URL.String(), attempt+1, maxRetries+1, elapsed, statusCode, err)
 
 		if err == nil && resp.StatusCode < 500 {
@@ -216,7 +221,7 @@ func (h *EnhancedHTTPClient) doWithRetry(req *http.Request) (*http.Response, err
 			break
 		}
 
-		h.Logger.Warnf("Request failed (attempt %d/%d): %v. Retrying in %s...",
+		logger.Warnf("Request failed (attempt %d/%d): %v. Retrying in %s...",
 			attempt+1, maxRetries+1, lastErr, backoff)
 
 		select {

@@ -1,0 +1,33 @@
+name: Monitoring lint
+
+on:
+  push:
+    branches:
+    - master
+    - develop
+    paths: &paths
+    - 'monitoring/**'
+    - '.github/workflows/monitoring-lint.yaml'
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Keep in step with docker-compose.yml.
+  PROMETHEUS_IMAGE: prom/prometheus:v3.17.0
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v6
+
+    - name: Check the Prometheus config and rules
+      run: docker run --rm -v "$PWD/monitoring:/work:ro" -w /work --entrypoint promtool "$PROMETHEUS_IMAGE" check config prometheus.yml
+
+    - name: Test the alert rules
+      run: docker run --rm -v "$PWD/monitoring:/work:ro" -w /work --entrypoint promtool "$PROMETHEUS_IMAGE" test rules alerts_test.yml

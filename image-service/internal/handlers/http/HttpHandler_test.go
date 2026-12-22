@@ -19,6 +19,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	az "github.com/ihulsbus/cookbook/shared/authz"
 	m "github.com/ihulsbus/cookbook/shared/models"
 	"github.com/ihulsbus/cookbook/shared/oidc"
 	"github.com/stretchr/testify/assert"
@@ -1092,4 +1093,32 @@ func TestImageSearch_EntityTypeSpellingIsGuarded(t *testing.T) {
 	h.SearchByRecipe(authedContext(w, httptest.NewRequest(http.MethodGet, "/?entityType=Recipe&id="+uuid.NewString(), nil)))
 
 	assert.Equal(t, http.StatusNotFound, w.Code)
+}
+
+func TestCheckRecipeAccess_Errors(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		err        error
+		wantStatus int
+	}{
+		"trashed recipe": {fmt.Errorf("lookup: %w", az.ErrRecipeDeleted), http.StatusNotFound},
+		"unknown recipe": {az.ErrProjectionMiss, http.StatusForbidden},
+		"failure":        {errors.New("boom"), http.StatusInternalServerError},
+	}
+	for name, tt := range tests {
+		for _, perm := range []az.Permission{az.PermissionRead, az.PermissionWrite} {
+			t.Run(name+" "+string(perm), func(t *testing.T) {
+				t.Parallel()
+				h := NewHttpHandler(&imgServiceMock{}, &mockAuthorizer{err: tt.err}, &LoggerInterfaceMock{})
+				w := httptest.NewRecorder()
+				c := authedContext(w, httptest.NewRequest(http.MethodGet, "/", nil))
+
+				allowed := h.checkRecipeAccess(c, &oidc.Principal{}, entityTypeRecipe, uuid.New(), perm)
+
+				assert.False(t, allowed)
+				assert.Equal(t, tt.wantStatus, w.Code)
+			})
+		}
+	}
 }

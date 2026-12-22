@@ -27,6 +27,13 @@ This docker-compose configuration provides all the infrastructure dependencies n
   - Management UI: Port 15672 (http://localhost:15672)
   - Credentials: `admin` / `wENbwHUirBwZQbHpRB46egb9C`
 
+### Monitoring
+- **Prometheus** (optional): Port 9090 (http://localhost:9090/alerts), only
+  reachable from this machine
+  - Start it with `docker compose --profile monitoring up -d`
+  - Scrapes every service and RabbitMQ's queues, and evaluates the alert rules
+    in `monitoring/alerts.yml`
+
 ### Authentication
 Authentication is handled by **Authentik**, run separately - it's not part
 of this compose file. See `authentik/README.md` for the OIDC provider

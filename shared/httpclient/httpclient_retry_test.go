@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
+	hh "github.com/ihulsbus/cookbook/shared/http"
 	"github.com/sony/gobreaker"
 )
 
@@ -85,5 +87,37 @@ func TestDo_StopsWhenContextIsCancelled(t *testing.T) {
 	}
 	if client.GetCircuitBreakerState() != gobreaker.StateClosed {
 		t.Error("a cancelled caller must not open the circuit")
+	}
+}
+
+func TestDo_ForwardsRequestID(t *testing.T) {
+	t.Parallel()
+
+	received := make(chan string, 1)
+	downstream := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		received <- r.Header.Get(hh.RequestIDHeader)
+	}))
+	t.Cleanup(downstream.Close)
+	client := NewInternalHTTPClient(time.Second, &MockLogger{}, fastRetries(), nil)
+
+	router := gin.New()
+	router.Use(hh.RequestID())
+	router.GET("/", func(c *gin.Context) {
+		req, _ := http.NewRequestWithContext(c.Request.Context(), http.MethodGet, downstream.URL, nil)
+		if resp, err := client.Do(req); err == nil {
+			resp.Body.Close()
+		}
+	})
+	incoming := httptest.NewRequest(http.MethodGet, "/", nil)
+	incoming.Header.Set(hh.RequestIDHeader, "req-1")
+	router.ServeHTTP(httptest.NewRecorder(), incoming)
+
+	select {
+	case got := <-received:
+		if got != "req-1" {
+			t.Errorf("expected the caller's request ID, got %q", got)
+		}
+	default:
+		t.Fatal("downstream was not called")
 	}
 }

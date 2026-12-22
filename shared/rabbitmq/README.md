@@ -137,6 +137,9 @@ consuming.
 
 ### Runbook: the dead-letter queues
 
+The `DeadLetteredMessages` alert (`monitoring/alerts.yml`) fires as long as
+one of these queues holds a message.
+
 Queues: `image-service-recipe-access`, `ingredient-service-recipe-access`,
 `instruction-service-recipe-access`, `metadata-service-recipe-access`,
 each with a `.dlq`.

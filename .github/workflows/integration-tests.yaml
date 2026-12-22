@@ -1,0 +1,45 @@
+name: Integration tests
+
+on:
+  push:
+    branches:
+    - master
+    - develop
+    paths: &paths
+    - 'recipe-service/**'
+    - 'ingredient-service/**'
+    - 'instruction-service/**'
+    - 'metadata-service/**'
+    - 'shared/**'
+    - 'integration-tests/**'
+    - 'init-db.sh'
+    - 'go.work'
+    - '.github/workflows/integration-tests.yaml'
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest  # comes with Docker, which testcontainers needs
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@v6
+
+    - name: Set up Go
+      uses: actions/setup-go@v7
+      with:
+        go-version-file: go.work
+        cache-dependency-path: '**/go.sum'
+
+    - name: Vet
+      working-directory: integration-tests
+      run: go vet -tags integration ./...
+
+    - name: Test
+      working-directory: integration-tests
+      run: go test -tags integration -count=1 -timeout 10m -v ./...
