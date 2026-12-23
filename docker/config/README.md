@@ -31,7 +31,9 @@ instance (see `authentik/README.md` and
 with it empty since it's a real credential. Nothing else needs changing
 to run against this compose file's own Postgres/RabbitMQ/MinIO - the
 `.example` files already point at those containers by their
-docker-compose service names (`postgres`, `rabbitmq`, `minio`).
+docker-compose service names (`postgres`, `rabbitmq`). MinIO is the
+exception: signed image URLs contain its address, so it is called
+`s3.localhost`, which browsers can reach too.
 
 ## Changing a setting
 

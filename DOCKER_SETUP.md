@@ -15,7 +15,8 @@ This docker-compose configuration provides all the infrastructure dependencies n
   - `search` (user: search)
 
 ### Storage
-- **MinIO** (S3-compatible):
+- **MinIO** (S3-compatible), from Chainguard's images because MinIO no longer
+  publishes its own:
   - API: Port 9000
   - Console: Port 9001 (http://localhost:9001)
   - Bucket: `cbhbe`
@@ -40,10 +41,11 @@ of this compose file. See `authentik/README.md` for the OIDC provider
 (application, groups, scope mappings) setup.
 
 ### Reverse Proxy
-- **Traefik 2.10**:
+- **Traefik 3**:
   - HTTP: Port 80
   - Dashboard: Port 8080 (http://localhost:8080)
   - Auto-discovers services with Docker labels
+  - Checks each service's `/health/live` and stops routing to one that fails
 
 ## Quick Start
 
@@ -75,7 +77,10 @@ This will start:
 docker-compose ps
 ```
 
-All services should show status as "Up" or "Up (healthy)".
+All services should show status as "Up" or "Up (healthy)". Only the
+infrastructure reports "healthy": the microservices' images contain no tools
+to run a check with, so Traefik checks those. Their state is on the Traefik
+dashboard. `minio-init` creates the bucket and exits.
 
 ### 5. Verify databases were created
 ```bash
@@ -299,7 +304,7 @@ docker-compose restart minio-init
 
 Verify bucket exists:
 ```bash
-docker exec minio-init mc ls myminio
+docker-compose run --rm minio-init ls myminio
 ```
 
 ### Database connection refused
@@ -343,7 +348,7 @@ sudo lsof -i :5672  # RabbitMQ
 Ensure you're using the correct network. From inside containers, use service names:
 - Database: `postgres:5432`
 - RabbitMQ: `rabbitmq:5672`
-- MinIO: `minio:9000`
+- MinIO: `minio:9000`, or `s3.localhost:9000` for image-service (see `docker-compose.yml`)
 
 From your host machine (running services locally), use `localhost`.
 
@@ -405,10 +410,11 @@ gunzip -c recipes_backup.sql.gz | docker exec -i cookbook-postgres psql -U recip
 
 ```bash
 # List all buckets
-docker exec minio-init mc ls myminio
+docker-compose run --rm minio-init ls myminio
 
 # Mirror bucket to local directory
-docker exec minio-init mc mirror myminio/cbhbe /backup/minio
+mkdir -p minio-backup
+docker-compose run --rm --user 0 -v "$PWD/minio-backup:/backup" minio-init mirror myminio/cbhbe /backup
 
 # Or use docker cp
 docker cp minio:/data ./minio-backup

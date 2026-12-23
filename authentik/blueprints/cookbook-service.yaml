@@ -15,6 +15,8 @@ entries:
       name: cookbook-service
       client_type: confidential
       client_id: cookbook-service
+      grant_types:
+        - client_credentials
       # No client_secret here - Authentik generates one on creation.
       # Retrieve it from the provider's page after import.
       sub_mode: hashed_user_id
