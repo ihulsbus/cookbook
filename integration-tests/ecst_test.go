@@ -55,6 +55,69 @@ func TestReadShareGrantsReadButNotWrite(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, write.status, string(write.body))
 }
 
+// TestPublicRecipeIsReadableByEveryLoggedInUser also checks that "public" stops
+// at the login: nobody gets anything without a token.
+func TestPublicRecipeIsReadableByEveryLoggedInUser(t *testing.T) {
+	t.Parallel()
+	owner, stranger := env.issuer.newUser(t), env.issuer.newUser(t)
+	recipe := createRecipe(t, owner)
+	id := recipe.ID.String()
+
+	parts := []struct {
+		service *service
+		path    string
+		body    any
+	}{
+		{env.ingredient, "/api/v2/amount/" + id, newAmounts(t, owner)},
+		{env.instruction, "/api/v2/instruction/" + id, []m.InstructionDTO{{Sequence: 1, Description: "bake"}}},
+		{env.metadata, "/api/v2/metadata/recipe/" + id, newMetadata(t, owner, recipe.ID)},
+	}
+	for _, part := range parts {
+		created := send(t, owner, http.MethodPost, part.service, part.path, part.body)
+		require.Equal(t, http.StatusCreated, created.status, "%s: %s", part.service.name, created.body)
+	}
+	listed := func(scope string) bool {
+		page := decode[m.PaginatedResponse[m.RecipeDTO]](t,
+			send(t, stranger, http.MethodGet, env.recipe, "/api/v2/recipe?scope="+scope+"&ids="+id, nil), http.StatusOK)
+		return len(page.Data) == 1
+	}
+	setVisibility := func(caller user, visibility m.Visibility) int {
+		return send(t, caller, http.MethodPut, env.recipe, "/api/v2/recipe/"+id+"/visibility",
+			map[string]m.Visibility{"visibility": visibility}).status
+	}
+
+	assert.False(t, listed("all"), "a private recipe must not be listed")
+	assert.False(t, listed("public"), "a private recipe must not be listed")
+	assert.Equal(t, http.StatusNotFound, setVisibility(stranger, m.VisibilityPublic), "only the owner decides")
+
+	require.Equal(t, http.StatusOK, setVisibility(owner, m.VisibilityPublic))
+	assert.True(t, listed("all"))
+	assert.True(t, listed("public"))
+	assert.False(t, listed("shared"), "public is not the same as shared with me")
+
+	recipePath := "/api/v2/recipe/" + id
+	assert.Equal(t, http.StatusOK, send(t, stranger, http.MethodGet, env.recipe, recipePath, nil).status)
+	assert.Equal(t, http.StatusUnauthorized, send(t, user{}, http.MethodGet, env.recipe, recipePath, nil).status)
+	assert.Equal(t, http.StatusUnauthorized, send(t, user{}, http.MethodGet, env.recipe, "/api/v2/recipe?scope=public", nil).status)
+	for _, part := range parts {
+		waitForProjection(t, part.service, recipe.ID, func(p *projection) bool { return p != nil && p.Visibility == "public" })
+		read := send(t, stranger, http.MethodGet, part.service, part.path, nil)
+		assert.Equal(t, http.StatusOK, read.status, "%s: %s", part.service.name, read.body)
+		write := send(t, stranger, http.MethodPut, part.service, part.path, part.body)
+		assert.Equal(t, http.StatusForbidden, write.status, "%s: %s", part.service.name, write.body)
+		anonymous := send(t, user{}, http.MethodGet, part.service, part.path, nil)
+		assert.Equal(t, http.StatusUnauthorized, anonymous.status, "%s: %s", part.service.name, anonymous.body)
+	}
+
+	require.Equal(t, http.StatusOK, setVisibility(owner, m.VisibilityPrivate))
+	assert.False(t, listed("public"))
+	for _, part := range parts {
+		waitForProjection(t, part.service, recipe.ID, func(p *projection) bool { return p != nil && p.Visibility == "private" })
+		read := send(t, stranger, http.MethodGet, part.service, part.path, nil)
+		assert.Equal(t, http.StatusForbidden, read.status, "%s: %s", part.service.name, read.body)
+	}
+}
+
 // TestDeletedRecipeIsPurgedEverywhere follows a recipe through both steps of a
 // deletion (KIT-40): it first goes to the trash, which blocks access but keeps
 // the data so that it can be restored, and is purged once retention has passed.

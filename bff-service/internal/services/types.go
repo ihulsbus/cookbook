@@ -79,12 +79,13 @@ type BrowseQuery struct {
 
 // RecipeCard is the summary of a recipe shown while browsing.
 type RecipeCard struct {
-	ID               uuid.UUID  `json:"id"`
-	Name             string     `json:"name"`
-	CoverImageURL    string     `json:"cover_image_url"`
-	Tags             []m.TagDTO `json:"tags"`
-	PrepTime         int        `json:"prep_time"`
-	OwnerDisplayName string     `json:"owner_display_name"`
+	ID               uuid.UUID    `json:"id"`
+	Name             string       `json:"name"`
+	CoverImageURL    string       `json:"cover_image_url"`
+	Tags             []m.TagDTO   `json:"tags"`
+	PrepTime         int          `json:"prep_time"`
+	OwnerDisplayName string       `json:"owner_display_name"`
+	Visibility       m.Visibility `json:"visibility"`
 	// Shared is true when someone else owns the recipe and shared it with
 	// the caller, as opposed to it being the caller's own or public.
 	Shared bool `json:"shared"`

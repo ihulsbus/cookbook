@@ -3142,7 +3142,7 @@ components:
       type: object
       title: RecipeCard
       description: Summary of a recipe for a grid or list
-      required: [id, name, cover_image_url, tags, prep_time, owner_display_name, shared]
+      required: [id, name, cover_image_url, tags, prep_time, owner_display_name, visibility, shared]
       properties:
         id:
           type: string
@@ -3162,6 +3162,8 @@ components:
         owner_display_name:
           type: string
           description: Empty when unknown
+        visibility:
+          $ref: '#/components/schemas/Visibility'
         shared:
           type: boolean
           description: Whether someone else owns the recipe and shared it with the caller
@@ -3700,7 +3702,7 @@ components:
     Visibility:
       type: string
       title: Visibility
-      description: Who besides the owner can read a recipe, before any explicit shares (see RecipeShare) are considered
+      description: Who besides the owner can read a recipe, before any explicit shares (see RecipeShare) are considered. "public" means every logged-in user; nothing is ever served without logging in.
       enum:
         - private
         - shared
@@ -4102,10 +4104,11 @@ components:
         enum:
           - mine
           - shared
+          - public
           - all
           - trash
         default: all
-      description: Narrows the result to recipes the caller owns ("mine"), recipes explicitly shared with the caller directly or via a group ("shared"), owned-plus-public, the default behavior ("all"), or the caller's own deleted recipes that can still be restored, most recently deleted first ("trash")
+      description: Narrows the result to recipes the caller owns ("mine"), recipes explicitly shared with the caller directly or via a group ("shared"), every public recipe including the caller's own ("public"), owned-plus-public, the default behavior ("all"), or the caller's own deleted recipes that can still be restored, most recently deleted first ("trash")
     CardScopeParam:
       name: scope
       in: query
@@ -4115,9 +4118,10 @@ components:
         enum:
           - mine
           - shared
+          - public
           - all
         default: all
-      description: Recipes the caller owns ("mine"), recipes shared with the caller ("shared"), or owned plus public ("all")
+      description: Recipes the caller owns ("mine"), recipes shared with the caller ("shared"), every public recipe including the caller's own ("public"), or owned plus public ("all")
     SearchParam:
       name: q
       in: query

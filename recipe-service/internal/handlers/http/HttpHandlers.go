@@ -66,7 +66,7 @@ func (h HttpHandlers) principalID(ctx *gin.Context) (uuid.UUID, bool) {
 	return id, ok
 }
 
-// GetAll serves GET /recipe. ?scope=mine|shared|all narrows the result;
+// GetAll serves GET /recipe. ?scope=mine|shared|public|all narrows the result;
 // omitted defaults to "all" (owned + public). ?q= matches part of the name and
 // ?ids=a,b,c keeps only those recipes; both combine with the scope, so
 // neither reveals a recipe the caller could not list anyway. ?sort=created_at:desc orders

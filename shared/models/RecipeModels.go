@@ -38,6 +38,8 @@ const (
 	// ScopeAll (the default) returns owned plus every public recipe -
 	// the set GET /recipe always returned before ?scope existed.
 	ScopeAll RecipeListScope = "all"
+	// ScopePublic returns every public recipe, the requester's own included.
+	ScopePublic RecipeListScope = "public"
 	// ScopeTrash returns the requester's own soft-deleted recipes that are
 	// still inside the restore window.
 	ScopeTrash RecipeListScope = "trash"
@@ -45,7 +47,7 @@ const (
 
 func (s RecipeListScope) Valid() bool {
 	switch s {
-	case ScopeMine, ScopeShared, ScopeAll, ScopeTrash:
+	case ScopeMine, ScopeShared, ScopeAll, ScopePublic, ScopeTrash:
 		return true
 	default:
 		return false

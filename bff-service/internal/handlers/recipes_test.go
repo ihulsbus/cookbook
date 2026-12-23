@@ -164,6 +164,22 @@ func TestBrowse_ParsesQuery(t *testing.T) {
 	}, s.query)
 }
 
+func TestBrowse_AcceptsEveryScopeWithCards(t *testing.T) {
+	t.Parallel()
+
+	for _, scope := range []m.RecipeListScope{"", m.ScopeAll, m.ScopeMine, m.ScopeShared, m.ScopePublic} {
+		t.Run(string(scope), func(t *testing.T) {
+			t.Parallel()
+			s := &stub{}
+
+			w := serve(NewRecipeHandlers(s, s, nopLogger{}), uuid.NewString(), http.MethodGet, "/recipes?scope="+string(scope), "")
+
+			assert.Equal(t, http.StatusOK, w.Code)
+			assert.Equal(t, scope, s.query.Scope)
+		})
+	}
+}
+
 // TestCreate_EndToEnd runs handlers, services, clients and the real shared
 // HTTP client against a fake backend whose metadata service is down, and
 // checks what actually goes over the wire.

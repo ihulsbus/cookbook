@@ -289,6 +289,7 @@ func (s *ReadService) Browse(ctx context.Context, callerID uuid.UUID, q BrowseQu
 			Tags:             append([]m.TagDTO{}, metadata[recipe.ID].Tags...),
 			PrepTime:         metadata[recipe.ID].PreparationTime,
 			OwnerDisplayName: owners[recipe.OwnerID],
+			Visibility:       recipe.Visibility,
 			Shared: recipe.OwnerID != callerID &&
 				(q.Scope == m.ScopeShared || recipe.Visibility != m.VisibilityPublic),
 		}

@@ -143,10 +143,10 @@ func TestBrowse_Cards(t *testing.T) {
 	require.Len(t, got.Data, 2)
 	assert.Equal(t, RecipeCard{
 		ID: b.page.Data[0].ID, Name: "bread", CoverImageURL: "https://old", PrepTime: 30,
-		Tags: []m.TagDTO{{Name: "easy"}}, OwnerDisplayName: "Me",
+		Tags: []m.TagDTO{{Name: "easy"}}, OwnerDisplayName: "Me", Visibility: m.VisibilityPrivate,
 	}, got.Data[0])
 	assert.Equal(t, RecipeCard{
-		ID: b.page.Data[1].ID, Name: "soup", Tags: []m.TagDTO{}, OwnerDisplayName: "Someone",
+		ID: b.page.Data[1].ID, Name: "soup", Tags: []m.TagDTO{}, OwnerDisplayName: "Someone", Visibility: m.VisibilityPublic,
 	}, got.Data[1])
 	assert.Equal(t, int64(2), got.Pagination.Total)
 	assert.Empty(t, got.Warnings)
@@ -185,6 +185,7 @@ func TestBrowse_Shared(t *testing.T) {
 		{"own private", m.ScopeAll, me, m.VisibilityPrivate, false},
 		{"public of someone else", m.ScopeAll, other, m.VisibilityPublic, false},
 		{"private of someone else", m.ScopeAll, other, m.VisibilityPrivate, true},
+		{"public in the public list", m.ScopePublic, other, m.VisibilityPublic, false},
 		{"public but listed as shared", m.ScopeShared, other, m.VisibilityPublic, true},
 	}
 
@@ -198,6 +199,7 @@ func TestBrowse_Shared(t *testing.T) {
 
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, got.Data[0].Shared)
+			assert.Equal(t, tt.visibility, got.Data[0].Visibility)
 		})
 	}
 }

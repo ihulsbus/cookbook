@@ -35,6 +35,7 @@ func NewDatabaseRepository(db *gorm.DB) *DatabaseRepository {
 //   - ScopeMine: only recipes requesterID owns.
 //   - ScopeShared: recipes shared with requesterID directly or via one
 //     of requesterGroups, excluding ones requesterID owns.
+//   - ScopePublic: every public recipe, including ones requesterID owns.
 //   - ScopeAll (default): recipes requesterID owns, plus every public
 //     recipe.
 //
@@ -60,6 +61,9 @@ func (r DatabaseRepository) FindAll(pagination m.PaginationRequest, requesterID 
 			where = `owner_id != ? AND id IN (SELECT recipe_id FROM recipe_shares WHERE target_type = 'user' AND target_id = ?)`
 			args = []interface{}{requesterID, requesterID.String()}
 		}
+	case m.ScopePublic:
+		where = "visibility = ?"
+		args = []interface{}{m.VisibilityPublic}
 	default: // ScopeAll
 		where = "owner_id = ? OR visibility = ?"
 		args = []interface{}{requesterID, m.VisibilityPublic}

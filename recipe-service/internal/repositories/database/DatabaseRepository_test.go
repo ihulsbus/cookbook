@@ -215,6 +215,27 @@ func TestRecipeFindAll_ScopeMine(t *testing.T) {
 	assert.Equal(t, int64(1), total)
 }
 
+// TestRecipeFindAll_ScopePublic: ownership plays no part, so recipes of others
+// and the requester's own are both listed.
+func TestRecipeFindAll_ScopePublic(t *testing.T) {
+	db, mock := newMockDatabase(t)
+	r := NewDatabaseRepository(db)
+
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT count(*) FROM "recipes" WHERE visibility = $1 AND "recipes"."deleted_at" IS NULL`)).
+		WithArgs(models.VisibilityPublic).
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "recipes" WHERE visibility = $1 AND "recipes"."deleted_at" IS NULL LIMIT $2`)).
+		WithArgs(models.VisibilityPublic, 25).
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(recipe.ID))
+
+	data, total, err := r.FindAll(models.NormalizePagination(1, 25), uuid.New(), nil, models.ScopePublic, models.RecipeFilter{}, "", "")
+
+	assert.NoError(t, err)
+	assert.Len(t, data, 1)
+	assert.Equal(t, int64(1), total)
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
 // TestRecipeFindAll_ScopeShared_NoGroups: requesterGroups empty - only the
 // direct-user-share subquery branch should run.
 func TestRecipeFindAll_ScopeShared_NoGroups(t *testing.T) {
