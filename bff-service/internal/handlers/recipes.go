@@ -188,10 +188,10 @@ func browseQuery(ctx *gin.Context) (services.BrowseQuery, error) {
 	}
 
 	switch query.Scope {
-	case "", m.ScopeAll, m.ScopeMine, m.ScopeShared:
+	case "", m.ScopeAll, m.ScopeMine, m.ScopeShared, m.ScopePublic:
 	default:
 		// Trashed recipes have no cards: the other services hide their parts.
-		return services.BrowseQuery{}, errors.New("scope must be one of: all, mine, shared")
+		return services.BrowseQuery{}, errors.New("scope must be one of: all, mine, shared, public")
 	}
 	if utf8.RuneCountInString(query.Search) > maxSearchLength {
 		return services.BrowseQuery{}, errors.New("q is too long")

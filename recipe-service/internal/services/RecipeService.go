@@ -85,7 +85,7 @@ func (s RecipeService) trashCutoff() time.Time {
 }
 
 // FindAll gets all recipes visible to requesterID, narrowed by scope
-// (?scope=mine|shared|all) and filter (?q=, ?ids=) and ordered by sort (?sort=created_at:desc).
+// (?scope=mine|shared|public|all) and filter (?q=, ?ids=) and ordered by sort (?sort=created_at:desc).
 // requesterGroups is only consulted for ScopeShared, to also surface
 // recipes shared with a group requesterID belongs to.
 func (s RecipeService) FindAll(pagination m.PaginationRequest, requesterID uuid.UUID, requesterGroups []string, scope m.RecipeListScope, filter m.RecipeFilter, sort string) (m.PaginatedResponse[m.RecipeDTO], error) {

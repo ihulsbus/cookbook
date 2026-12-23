@@ -315,7 +315,7 @@ The API is documented using OpenAPI 3.1 specification. The complete API document
 - `GET /api/v2/search/instruction?q={query}` - Search instructions
 
 #### Frontend (BFF)
-- `GET /api/v2/bff/recipes?page=&limit=&scope=&q=&category=&tag=` - Recipe cards for browsing
+- `GET /api/v2/bff/recipes?page=&limit=&scope=&q=&category=&tag=` - Recipe cards for browsing. `scope` is `all` (default), `mine`, `shared` or `public`
 - `GET /api/v2/bff/recipe/{id}` - A recipe with its ingredients, instructions, metadata and images
 - `POST /api/v2/bff/recipe` - Create a whole recipe
 - `PUT /api/v2/bff/recipe/{id}` - Update a whole recipe
