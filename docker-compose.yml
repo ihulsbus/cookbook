@@ -24,37 +24,43 @@ services:
       retries: 5
 
   minio:
-    image: minio/minio:latest
+    # MinIO no longer publishes images itself; Chainguard builds the same server.
+    image: cgr.dev/chainguard/minio:latest
+    # Its default user cannot write to a data volume made by the old image.
+    user: "0"
     container_name: minio
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: admin
       MINIO_ROOT_PASSWORD: adminpassword
+      # image-service addresses a bucket as <bucket>.<domain>. Browsers send
+      # *.localhost to this machine, so signed image URLs work there as well.
+      MINIO_DOMAIN: s3.localhost
     ports:
       - "9000:9000"
       - "9001:9001"
     volumes:
       - minio-data:/data
     networks:
-      - cookbook-network
+      cookbook-network:
+        aliases:
+          - s3.localhost
+          - cbhbe.s3.localhost
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
-      interval: 30s
-      timeout: 20s
-      retries: 3
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   minio-init:
-    image: minio/mc:latest
+    image: cgr.dev/chainguard/minio-client:latest
     container_name: minio-init
     depends_on:
-      - minio
-    entrypoint: >
-      /bin/sh -c "
-      sleep 5;
-      /usr/bin/mc alias set myminio http://minio:9000 admin adminpassword;
-      /usr/bin/mc mb myminio/cbhbe --ignore-existing;
-      exit 0;
-      "
+      minio:
+        condition: service_healthy
+    environment:
+      MC_HOST_myminio: http://admin:adminpassword@minio:9000
+    command: mb --ignore-existing myminio/cbhbe
     networks:
       - cookbook-network
 
@@ -77,8 +83,10 @@ services:
       timeout: 10s
       retries: 5
 
+  # The service images contain nothing but the service, so Docker cannot run a
+  # health check inside them. Traefik checks /health/live instead (see labels).
   traefik:
-    image: traefik:v2.10
+    image: traefik:v3.6
     container_name: traefik
     command:
       - "--api.insecure=true"
@@ -96,6 +104,7 @@ services:
 
   recipe-service:
     image: ghcr.io/ihulsbus/cookbook/recipe-service:master
+    platform: linux/amd64
     container_name: recipe-service
     # Copy docker/config/recipe-service/config.yaml.example to config.yaml
     # (gitignored) and fill in oauth.clientsecret before first run.
@@ -105,6 +114,7 @@ services:
       traefik.enable: "true"
       traefik.http.routers.recipe-service.rule: "PathPrefix(`/api/v2/recipe`)"
       traefik.http.services.recipe-service.loadbalancer.server.port: "8080"
+      traefik.http.services.recipe-service.loadbalancer.healthcheck.path: "/health/live"
     depends_on:
       postgres:
         condition: service_healthy
@@ -112,14 +122,10 @@ services:
         condition: service_healthy
     networks:
       - cookbook-network
-    healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8080/health/live"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
 
   metadata-service:
     image: ghcr.io/ihulsbus/cookbook/metadata-service:master
+    platform: linux/amd64
     container_name: metadata-service
     volumes:
       - ./docker/config/metadata-service/config.yaml:/config/config.yaml:ro
@@ -127,6 +133,7 @@ services:
       traefik.enable: "true"
       traefik.http.routers.metadata-service.rule: "PathPrefix(`/api/v2/metadata`)"
       traefik.http.services.metadata-service.loadbalancer.server.port: "8080"
+      traefik.http.services.metadata-service.loadbalancer.healthcheck.path: "/health/live"
     depends_on:
       postgres:
         condition: service_healthy
@@ -134,14 +141,10 @@ services:
         condition: service_healthy
     networks:
       - cookbook-network
-    healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8080/health/live"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
 
   ingredient-service:
     image: ghcr.io/ihulsbus/cookbook/ingredient-service:master
+    platform: linux/amd64
     container_name: ingredient-service
     volumes:
       - ./docker/config/ingredient-service/config.yaml:/config/config.yaml:ro
@@ -149,6 +152,7 @@ services:
       traefik.enable: "true"
       traefik.http.routers.ingredient-service.rule: "PathPrefix(`/api/v2/ingredient`) || PathPrefix(`/api/v2/unit`) || PathPrefix(`/api/v2/amount`)"
       traefik.http.services.ingredient-service.loadbalancer.server.port: "8080"
+      traefik.http.services.ingredient-service.loadbalancer.healthcheck.path: "/health/live"
     depends_on:
       postgres:
         condition: service_healthy
@@ -156,14 +160,10 @@ services:
         condition: service_healthy
     networks:
       - cookbook-network
-    healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8080/health/live"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
 
   instruction-service:
     image: ghcr.io/ihulsbus/cookbook/instruction-service:master
+    platform: linux/amd64
     container_name: instruction-service
     volumes:
       - ./docker/config/instruction-service/config.yaml:/config/config.yaml:ro
@@ -171,6 +171,7 @@ services:
       traefik.enable: "true"
       traefik.http.routers.instruction-service.rule: "PathPrefix(`/api/v2/instruction`)"
       traefik.http.services.instruction-service.loadbalancer.server.port: "8080"
+      traefik.http.services.instruction-service.loadbalancer.healthcheck.path: "/health/live"
     depends_on:
       postgres:
         condition: service_healthy
@@ -178,14 +179,10 @@ services:
         condition: service_healthy
     networks:
       - cookbook-network
-    healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8080/health/live"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
 
   image-service:
     image: ghcr.io/ihulsbus/cookbook/image-service:master
+    platform: linux/amd64
     container_name: image-service
     volumes:
       - ./docker/config/image-service/config.yaml:/config/config.yaml:ro
@@ -193,23 +190,20 @@ services:
       traefik.enable: "true"
       traefik.http.routers.image-service.rule: "PathPrefix(`/api/v2/images`)"
       traefik.http.services.image-service.loadbalancer.server.port: "8080"
+      traefik.http.services.image-service.loadbalancer.healthcheck.path: "/health/live"
     depends_on:
       postgres:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
-      minio:
-        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
     networks:
       - cookbook-network
-    healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8080/health/live"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
 
   search-service:
     image: ghcr.io/ihulsbus/cookbook/search-service:master
+    platform: linux/amd64
     container_name: search-service
     volumes:
       - ./docker/config/search-service/config.yaml:/config/config.yaml:ro
@@ -217,6 +211,7 @@ services:
       traefik.enable: "true"
       traefik.http.routers.search-service.rule: "PathPrefix(`/api/v2/search`)"
       traefik.http.services.search-service.loadbalancer.server.port: "8080"
+      traefik.http.services.search-service.loadbalancer.healthcheck.path: "/health/live"
     depends_on:
       postgres:
         condition: service_healthy
@@ -224,14 +219,10 @@ services:
         condition: service_healthy
     networks:
       - cookbook-network
-    healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8080/health/live"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
 
   user-service:
     image: ghcr.io/ihulsbus/cookbook/user-service:master
+    platform: linux/amd64
     container_name: user-service
     volumes:
       - ./docker/config/user-service/config.yaml:/config/config.yaml:ro
@@ -239,6 +230,7 @@ services:
       traefik.enable: "true"
       traefik.http.routers.user-service.rule: "PathPrefix(`/api/v2/user`)"
       traefik.http.services.user-service.loadbalancer.server.port: "8080"
+      traefik.http.services.user-service.loadbalancer.healthcheck.path: "/health/live"
     depends_on:
       postgres:
         condition: service_healthy
@@ -246,15 +238,11 @@ services:
         condition: service_healthy
     networks:
       - cookbook-network
-    healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8080/health/live"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
 
   # Stateless: calls the other services on demand, so it depends on nothing at startup.
   bff-service:
     image: ghcr.io/ihulsbus/cookbook/bff-service:master
+    platform: linux/amd64
     container_name: bff-service
     volumes:
       - ./docker/config/bff-service/config.yaml:/config/config.yaml:ro
@@ -262,13 +250,9 @@ services:
       traefik.enable: "true"
       traefik.http.routers.bff-service.rule: "PathPrefix(`/api/v2/bff`)"
       traefik.http.services.bff-service.loadbalancer.server.port: "8080"
+      traefik.http.services.bff-service.loadbalancer.healthcheck.path: "/health/live"
     networks:
       - cookbook-network
-    healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8080/health/live"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
 
   # Only started with: docker compose --profile monitoring up -d
   prometheus:

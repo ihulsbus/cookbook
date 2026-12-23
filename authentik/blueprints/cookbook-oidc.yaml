@@ -53,6 +53,10 @@ entries:
       name: cookbook-web
       client_type: public
       client_id: cookbook-web
+      # Recent Authentik versions refuse any grant that is not listed.
+      grant_types:
+        - authorization_code
+        - refresh_token
       # sub must be the Authentik user's own UUID - user-service resolves
       # it via /api/v3/core/users/?uuid=. NEVER change once real data
       # exists, or every owner_id/target_id is orphaned.
@@ -65,6 +69,8 @@ entries:
         - !Find [authentik_providers_oauth2.scopemapping, [managed, "goauthentik.io/providers/oauth2/scope-openid"]]
         - !Find [authentik_providers_oauth2.scopemapping, [managed, "goauthentik.io/providers/oauth2/scope-email"]]
         - !Find [authentik_providers_oauth2.scopemapping, [managed, "goauthentik.io/providers/oauth2/scope-profile"]]
+        # Without this one the frontend gets no refresh token.
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, "goauthentik.io/providers/oauth2/scope-offline_access"]]
         - !KeyOf scope-mapping-groups
       redirect_uris:
         - matching_mode: strict
@@ -73,12 +79,14 @@ entries:
           url: "http://localhost:4200/oidc/silent-renew"
         - matching_mode: strict
           url: "http://localhost:4200/loggedout"
+          redirect_uri_type: logout
         - matching_mode: strict
           url: "https://gourmedy.com/oidc/callback"
         - matching_mode: strict
           url: "https://gourmedy.com/oidc/silent-renew"
         - matching_mode: strict
           url: "https://gourmedy.com/loggedout"
+          redirect_uri_type: logout
 
   - model: authentik_core.application
     id: application-cookbook-web
