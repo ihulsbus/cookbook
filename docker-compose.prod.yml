@@ -1,0 +1,366 @@
+# Production on a single server. See PRODUCTION.md for the setup and for
+# upgrading from the feature-V2-microservices images.
+#
+# Expects on the external network "main": Traefik with a "websecure-public"
+# entrypoint, and Postgres 18. Authentik runs at https://auth.gourmedy.com.
+# Passwords come from .env, see prod.env.example.
+
+x-service: &service
+  platform: linux/amd64
+  # Also covers a start before Postgres or Authentik is up: a service exits
+  # when it cannot reach them.
+  restart: unless-stopped
+  configs:
+    - source: cookbook
+      target: /config/config.yaml
+  networks:
+    - cookbook-network
+    - internal
+
+services:
+  minio:
+    # MinIO no longer publishes images itself; Chainguard builds the same server.
+    image: cgr.dev/chainguard/minio:latest
+    # The image's default user cannot write to a volume made by the old image.
+    user: "0"
+    container_name: minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?}
+    ports:
+      - "127.0.0.1:9001:9001"  # console, only from the server itself
+    volumes:
+      - minio-data:/data
+    networks:
+      - cookbook-network
+      - internal
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "main"
+      traefik.http.routers.gourmedy_s3.entrypoints: "websecure-public"
+      traefik.http.routers.gourmedy_s3.rule: "Host(`s3.gourmedy.com`)"
+      traefik.http.routers.gourmedy_s3.tls: "true"
+      traefik.http.routers.gourmedy_s3.tls.domains[0].main: "s3.gourmedy.com"
+      traefik.http.services.gourmedy_s3.loadbalancer.server.port: "9000"
+
+  # Creates the bucket. Only the logo and splash pictures are public: photos of
+  # recipes are reachable through signed links alone, which image-service gives
+  # to people who may see the recipe.
+  minio-init:
+    image: cgr.dev/chainguard/minio:latest  # unlike minio-client, it has a shell
+    container_name: minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?}
+      MC_CONFIG_DIR: /tmp/mc
+    entrypoint: ["sh", "-ec"]
+    command:
+      - |
+        mc alias set s3 http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
+        mc mb --ignore-existing s3/cbhbe
+        mc anonymous set none s3/cbhbe
+        mc anonymous set download s3/cbhbe/logo
+        mc anonymous set download s3/cbhbe/splash
+    networks:
+      - internal
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: rabbitmq
+    # RabbitMQ stores its data under this name. Without it, every new container
+    # gets another name and starts empty.
+    hostname: rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?}
+    ports:
+      - "127.0.0.1:15672:15672"  # management, only from the server itself
+    volumes:
+      - ${DATA_DIR:-/datalake/docker/cookbook}/rabbitmq/data:/var/lib/rabbitmq
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+  recipe-service:
+    <<: *service
+    image: ghcr.io/ihulsbus/cookbook/recipe-service:${COOKBOOK_VERSION:-master}
+    container_name: recipe-service
+    environment:
+      GIN_MODE: release
+      DATABASE_USERNAME: recipe
+      DATABASE_DATABASE: recipe
+      DATABASE_PASSWORD: ${RECIPE_DB_PASSWORD:?}
+      RABBITMQ_USERNAME: ${RABBITMQ_USER:?}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "main"
+      traefik.http.routers.recipe_service.rule: "Host(`api.gourmedy.com`) && PathPrefix(`/api/v2/recipe`)"
+      traefik.http.routers.recipe_service.entrypoints: "websecure-public"
+      traefik.http.routers.recipe_service.tls: "true"
+      traefik.http.routers.recipe_service.tls.domains[0].main: "api.gourmedy.com"
+      traefik.http.services.recipe_service.loadbalancer.server.port: "8080"
+      traefik.http.services.recipe_service.loadbalancer.healthcheck.path: "/health/live"
+
+  metadata-service:
+    <<: *service
+    image: ghcr.io/ihulsbus/cookbook/metadata-service:${COOKBOOK_VERSION:-master}
+    container_name: metadata-service
+    environment:
+      GIN_MODE: release
+      DATABASE_USERNAME: metadata
+      DATABASE_DATABASE: metadata
+      DATABASE_PASSWORD: ${METADATA_DB_PASSWORD:?}
+      RABBITMQ_USERNAME: ${RABBITMQ_USER:?}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "main"
+      traefik.http.routers.metadata_service.rule: "Host(`api.gourmedy.com`) && PathPrefix(`/api/v2/metadata`)"
+      traefik.http.routers.metadata_service.entrypoints: "websecure-public"
+      traefik.http.routers.metadata_service.tls: "true"
+      traefik.http.routers.metadata_service.tls.domains[0].main: "api.gourmedy.com"
+      traefik.http.services.metadata_service.loadbalancer.server.port: "8080"
+      traefik.http.services.metadata_service.loadbalancer.healthcheck.path: "/health/live"
+
+  ingredient-service:
+    <<: *service
+    image: ghcr.io/ihulsbus/cookbook/ingredient-service:${COOKBOOK_VERSION:-master}
+    container_name: ingredient-service
+    environment:
+      GIN_MODE: release
+      DATABASE_USERNAME: ingredient
+      DATABASE_DATABASE: ingredient
+      DATABASE_PASSWORD: ${INGREDIENT_DB_PASSWORD:?}
+      RABBITMQ_USERNAME: ${RABBITMQ_USER:?}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "main"
+      traefik.http.routers.ingredient_service.rule: "Host(`api.gourmedy.com`) && (PathPrefix(`/api/v2/ingredient`) || PathPrefix(`/api/v2/unit`) || PathPrefix(`/api/v2/amount`))"
+      traefik.http.routers.ingredient_service.entrypoints: "websecure-public"
+      traefik.http.routers.ingredient_service.tls: "true"
+      traefik.http.routers.ingredient_service.tls.domains[0].main: "api.gourmedy.com"
+      traefik.http.services.ingredient_service.loadbalancer.server.port: "8080"
+      traefik.http.services.ingredient_service.loadbalancer.healthcheck.path: "/health/live"
+
+  instruction-service:
+    <<: *service
+    image: ghcr.io/ihulsbus/cookbook/instruction-service:${COOKBOOK_VERSION:-master}
+    container_name: instruction-service
+    environment:
+      GIN_MODE: release
+      DATABASE_USERNAME: instruction
+      DATABASE_DATABASE: instruction
+      DATABASE_PASSWORD: ${INSTRUCTION_DB_PASSWORD:?}
+      RABBITMQ_USERNAME: ${RABBITMQ_USER:?}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "main"
+      traefik.http.routers.instruction_service.rule: "Host(`api.gourmedy.com`) && PathPrefix(`/api/v2/instruction`)"
+      traefik.http.routers.instruction_service.entrypoints: "websecure-public"
+      traefik.http.routers.instruction_service.tls: "true"
+      traefik.http.routers.instruction_service.tls.domains[0].main: "api.gourmedy.com"
+      traefik.http.services.instruction_service.loadbalancer.server.port: "8080"
+      traefik.http.services.instruction_service.loadbalancer.healthcheck.path: "/health/live"
+
+  image-service:
+    <<: *service
+    image: ghcr.io/ihulsbus/cookbook/image-service:${COOKBOOK_VERSION:-master}
+    container_name: image-service
+    environment:
+      GIN_MODE: release
+      DATABASE_USERNAME: image
+      DATABASE_DATABASE: image
+      DATABASE_PASSWORD: ${IMAGE_DB_PASSWORD:?}
+      RABBITMQ_USERNAME: ${RABBITMQ_USER:?}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
+      S3_AWSACCESSKEY: ${MINIO_ROOT_USER:?}
+      S3_AWSACCESSSECRET: ${MINIO_ROOT_PASSWORD:?}
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "main"
+      traefik.http.routers.image_service.rule: "Host(`api.gourmedy.com`) && PathPrefix(`/api/v2/images`)"
+      traefik.http.routers.image_service.entrypoints: "websecure-public"
+      traefik.http.routers.image_service.tls: "true"
+      traefik.http.routers.image_service.tls.domains[0].main: "api.gourmedy.com"
+      traefik.http.services.image_service.loadbalancer.server.port: "8080"
+      traefik.http.services.image_service.loadbalancer.healthcheck.path: "/health/live"
+
+  user-service:
+    <<: *service
+    image: ghcr.io/ihulsbus/cookbook/user-service:${COOKBOOK_VERSION:-master}
+    container_name: user-service
+    environment:
+      GIN_MODE: release
+      DATABASE_USERNAME: users
+      DATABASE_DATABASE: users
+      DATABASE_PASSWORD: ${USERS_DB_PASSWORD:?}
+      RABBITMQ_USERNAME: ${RABBITMQ_USER:?}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
+      AUTHENTIK_APITOKEN: ${AUTHENTIK_API_TOKEN:?}
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "main"
+      traefik.http.routers.user_service.rule: "Host(`api.gourmedy.com`) && PathPrefix(`/api/v2/user`)"
+      traefik.http.routers.user_service.entrypoints: "websecure-public"
+      traefik.http.routers.user_service.tls: "true"
+      traefik.http.routers.user_service.tls.domains[0].main: "api.gourmedy.com"
+      traefik.http.services.user_service.loadbalancer.server.port: "8080"
+      traefik.http.services.user_service.loadbalancer.healthcheck.path: "/health/live"
+
+  search-service:
+    <<: *service
+    image: ghcr.io/ihulsbus/cookbook/search-service:${COOKBOOK_VERSION:-master}
+    container_name: search-service
+    environment:
+      GIN_MODE: release
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "main"
+      traefik.http.routers.search_service.rule: "Host(`api.gourmedy.com`) && PathPrefix(`/api/v2/search`)"
+      traefik.http.routers.search_service.entrypoints: "websecure-public"
+      traefik.http.routers.search_service.tls: "true"
+      traefik.http.routers.search_service.tls.domains[0].main: "api.gourmedy.com"
+      traefik.http.services.search_service.loadbalancer.server.port: "8080"
+      traefik.http.services.search_service.loadbalancer.healthcheck.path: "/health/live"
+
+  bff-service:
+    <<: *service
+    image: ghcr.io/ihulsbus/cookbook/bff-service:${COOKBOOK_VERSION:-master}
+    container_name: bff-service
+    environment:
+      GIN_MODE: release
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "main"
+      traefik.http.routers.bff_service.rule: "Host(`api.gourmedy.com`) && PathPrefix(`/api/v2/bff`)"
+      traefik.http.routers.bff_service.entrypoints: "websecure-public"
+      traefik.http.routers.bff_service.tls: "true"
+      traefik.http.routers.bff_service.tls.domains[0].main: "api.gourmedy.com"
+      traefik.http.services.bff_service.loadbalancer.server.port: "8080"
+      traefik.http.services.bff_service.loadbalancer.healthcheck.path: "/health/live"
+
+configs:
+  # Shared by all services; each only reads the parts it needs. A variable such
+  # as DATABASE_PASSWORD overrides database.password, but only for keys that are
+  # listed here, so the empty ones have to stay.
+  cookbook:
+    content: |
+      global:
+        logLevel: INFO
+        listenPort: 8080
+        internalListenPort: 9090
+
+      cors:
+        allowCredentials: false
+        allowedOrigins:
+        - https://gourmedy.com
+        allowedHeaders:
+        - Authorization
+        - Content-Type
+        allowedMethods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+        - HEAD
+
+      oauth:
+        issuer: https://auth.gourmedy.com/application/o/cookbook-web/
+        audience: cookbook-web
+        clientid: cookbook-service
+        clientsecret: ""
+
+      authentik:
+        apiToken: ""
+
+      database:
+        host: ${DB_HOST:-postgres}
+        port: ${DB_PORT:-5432}
+        username: ""
+        password: ""
+        database: ""
+        sslMode: disable
+        timezone: Europe/Amsterdam
+
+      rabbitmq:
+        host: rabbitmq:5672
+        username: ""
+        password: ""
+
+      # The public address, because it ends up in the links to images.
+      s3:
+        AWSAccessKey: ""
+        AWSAccessSecret: ""
+        bucketName: cbhbe
+        endpoint: https://s3.gourmedy.com
+        forcePathStyle: true
+
+      # Deleted recipes can be restored for this long.
+      trash:
+        retentionDays: 30
+        purgeInterval: 1h
+        purgeBatchSize: 100
+
+      recipeServiceInternal:
+        baseURL: http://recipe-service:9090
+      recipeService:
+        baseURL: http://recipe-service:8080/api/v2
+      ingredientService:
+        baseURL: http://ingredient-service:8080/api/v2
+      instructionService:
+        baseURL: http://instruction-service:8080/api/v2
+      metadataService:
+        baseURL: http://metadata-service:8080/api/v2
+      imageService:
+        baseURL: http://image-service:8080/api/v2
+      userService:
+        baseURL: http://user-service:8080/api/v2
+
+networks:
+  # Traefik and Postgres.
+  cookbook-network:
+    external: true
+    name: "main"
+  # RabbitMQ and MinIO's own port, out of reach of other containers on "main".
+  internal:
+
+volumes:
+  minio-data:

@@ -491,6 +491,8 @@ docker run -d \
 
 ### Kubernetes
 
+To run the backend on a single server with Docker Compose, see [PRODUCTION.md](PRODUCTION.md).
+
 Kubernetes manifests are available in the `k8s/` directory for each service. See `DOCKER_SETUP.md` and `WORKSPACE_SETUP.md` for detailed deployment instructions.
 
 ## Contributing

@@ -91,6 +91,7 @@ func init() {
 		Configuration.S3.AWSAccessSecret,
 		Configuration.S3.AWSAccessKey,
 		"us-east-1",
+		Configuration.S3.ForcePathStyle,
 	)
 	// RabbitMQClient.Connection is consumed by Projector's consumer (started in
 	// ImageService.go); no synchronous call to another service happens at startup.
