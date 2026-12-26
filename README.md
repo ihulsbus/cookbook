@@ -213,7 +213,7 @@ The easiest way to run the entire stack locally is using Docker Compose:
 git clone https://github.com/ihulsbus/cookbook.git
 cd cookbook
 
-# Start all infrastructure services
+# Start the infrastructure and all services
 docker-compose up -d
 
 # The following services will be available:
@@ -222,8 +222,9 @@ docker-compose up -d
 # - RabbitMQ: localhost:5672 (AMQP), localhost:15672 (Management UI)
 # - Traefik Dashboard: localhost:8080
 #
-# Authentication is handled by Authentik, run separately (not part of this
-# compose file) - see authentik/README.md for the OIDC provider setup.
+# - API: http://localhost/api/v2
+# - Authentik: http://auth.localhost:9100. Log in to the app as "demo" or
+#   "friend", password "cookbook". See DOCKER_SETUP.md.
 ```
 
 ### Running Services Locally

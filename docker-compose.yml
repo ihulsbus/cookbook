@@ -1,4 +1,20 @@
-version: '3.8'
+x-authentik: &authentik
+  image: ghcr.io/goauthentik/server:2026.8
+  environment:
+    AUTHENTIK_POSTGRESQL__HOST: authentik-postgres
+    AUTHENTIK_POSTGRESQL__PASSWORD: authentik_pass
+    AUTHENTIK_SECRET_KEY: local-dev-only
+    AUTHENTIK_BOOTSTRAP_PASSWORD: adminpassword
+    AUTHENTIK_DISABLE_UPDATE_CHECK: "true"
+    AUTHENTIK_ERROR_REPORTING__ENABLED: "false"
+    # The same port inside and outside Docker: the address is part of every token.
+    AUTHENTIK_LISTEN__HTTP: 0.0.0.0:9100
+  volumes:
+    - ./authentik/blueprints:/blueprints/cookbook:ro
+    - ./authentik/local:/blueprints/cookbook-local:ro
+  depends_on:
+    authentik-postgres:
+      condition: service_healthy
 
 services:
   postgres:
@@ -83,6 +99,48 @@ services:
       timeout: 10s
       retries: 5
 
+  # Has a database of its own, because init-db.sh only runs on an empty volume.
+  authentik-postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: authentik
+      POSTGRES_PASSWORD: authentik_pass
+      POSTGRES_DB: authentik
+    volumes:
+      - authentik-postgres-data:/var/lib/postgresql
+    networks:
+      - cookbook-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U authentik"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  authentik:
+    <<: *authentik
+    command: server
+    ports:
+      - "127.0.0.1:9100:9100"  # its passwords are public, so not reachable from other machines
+    networks:
+      cookbook-network:
+        # Browsers send *.localhost to this machine, so they and the services
+        # use the same address, which has to match the one in the tokens.
+        aliases:
+          - auth.localhost
+    healthcheck:
+      test: ["CMD", "python", "/blueprints/cookbook-local/healthcheck.py"]
+      interval: 5s
+      timeout: 10s
+      retries: 60
+
+  authentik-worker:
+    <<: *authentik
+    command: worker
+    networks:
+      - cookbook-network
+    healthcheck:
+      disable: true
+
   # The service images contain nothing but the service, so Docker cannot run a
   # health check inside them. Traefik checks /health/live instead (see labels).
   traefik:
@@ -106,10 +164,10 @@ services:
     image: ghcr.io/ihulsbus/cookbook/recipe-service:master
     platform: linux/amd64
     container_name: recipe-service
-    # Copy docker/config/recipe-service/config.yaml.example to config.yaml
-    # (gitignored) and fill in oauth.clientsecret before first run.
+    # The examples work as they are. To use your own settings, see
+    # docker/config/README.md.
     volumes:
-      - ./docker/config/recipe-service/config.yaml:/config/config.yaml:ro
+      - ./docker/config/recipe-service/${CONFIG_FILE:-config.yaml.example}:/config/config.yaml:ro
     labels:
       traefik.enable: "true"
       traefik.http.routers.recipe-service.rule: "PathPrefix(`/api/v2/recipe`)"
@@ -120,6 +178,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      authentik:
+        condition: service_healthy
     networks:
       - cookbook-network
 
@@ -128,7 +188,7 @@ services:
     platform: linux/amd64
     container_name: metadata-service
     volumes:
-      - ./docker/config/metadata-service/config.yaml:/config/config.yaml:ro
+      - ./docker/config/metadata-service/${CONFIG_FILE:-config.yaml.example}:/config/config.yaml:ro
     labels:
       traefik.enable: "true"
       traefik.http.routers.metadata-service.rule: "PathPrefix(`/api/v2/metadata`)"
@@ -139,6 +199,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      authentik:
+        condition: service_healthy
     networks:
       - cookbook-network
 
@@ -147,7 +209,7 @@ services:
     platform: linux/amd64
     container_name: ingredient-service
     volumes:
-      - ./docker/config/ingredient-service/config.yaml:/config/config.yaml:ro
+      - ./docker/config/ingredient-service/${CONFIG_FILE:-config.yaml.example}:/config/config.yaml:ro
     labels:
       traefik.enable: "true"
       traefik.http.routers.ingredient-service.rule: "PathPrefix(`/api/v2/ingredient`) || PathPrefix(`/api/v2/unit`) || PathPrefix(`/api/v2/amount`)"
@@ -158,6 +220,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      authentik:
+        condition: service_healthy
     networks:
       - cookbook-network
 
@@ -166,7 +230,7 @@ services:
     platform: linux/amd64
     container_name: instruction-service
     volumes:
-      - ./docker/config/instruction-service/config.yaml:/config/config.yaml:ro
+      - ./docker/config/instruction-service/${CONFIG_FILE:-config.yaml.example}:/config/config.yaml:ro
     labels:
       traefik.enable: "true"
       traefik.http.routers.instruction-service.rule: "PathPrefix(`/api/v2/instruction`)"
@@ -177,6 +241,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      authentik:
+        condition: service_healthy
     networks:
       - cookbook-network
 
@@ -185,7 +251,7 @@ services:
     platform: linux/amd64
     container_name: image-service
     volumes:
-      - ./docker/config/image-service/config.yaml:/config/config.yaml:ro
+      - ./docker/config/image-service/${CONFIG_FILE:-config.yaml.example}:/config/config.yaml:ro
     labels:
       traefik.enable: "true"
       traefik.http.routers.image-service.rule: "PathPrefix(`/api/v2/images`)"
@@ -195,6 +261,8 @@ services:
       postgres:
         condition: service_healthy
       rabbitmq:
+        condition: service_healthy
+      authentik:
         condition: service_healthy
       minio-init:
         condition: service_completed_successfully
@@ -206,7 +274,7 @@ services:
     platform: linux/amd64
     container_name: search-service
     volumes:
-      - ./docker/config/search-service/config.yaml:/config/config.yaml:ro
+      - ./docker/config/search-service/${CONFIG_FILE:-config.yaml.example}:/config/config.yaml:ro
     labels:
       traefik.enable: "true"
       traefik.http.routers.search-service.rule: "PathPrefix(`/api/v2/search`)"
@@ -217,6 +285,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      authentik:
+        condition: service_healthy
     networks:
       - cookbook-network
 
@@ -225,7 +295,7 @@ services:
     platform: linux/amd64
     container_name: user-service
     volumes:
-      - ./docker/config/user-service/config.yaml:/config/config.yaml:ro
+      - ./docker/config/user-service/${CONFIG_FILE:-config.yaml.example}:/config/config.yaml:ro
     labels:
       traefik.enable: "true"
       traefik.http.routers.user-service.rule: "PathPrefix(`/api/v2/user`)"
@@ -236,21 +306,26 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      authentik:
+        condition: service_healthy
     networks:
       - cookbook-network
 
-  # Stateless: calls the other services on demand, so it depends on nothing at startup.
+  # Stateless: calls the other services on demand, so at startup it only needs Authentik.
   bff-service:
     image: ghcr.io/ihulsbus/cookbook/bff-service:master
     platform: linux/amd64
     container_name: bff-service
     volumes:
-      - ./docker/config/bff-service/config.yaml:/config/config.yaml:ro
+      - ./docker/config/bff-service/${CONFIG_FILE:-config.yaml.example}:/config/config.yaml:ro
     labels:
       traefik.enable: "true"
       traefik.http.routers.bff-service.rule: "PathPrefix(`/api/v2/bff`)"
       traefik.http.services.bff-service.loadbalancer.server.port: "8080"
       traefik.http.services.bff-service.loadbalancer.healthcheck.path: "/health/live"
+    depends_on:
+      authentik:
+        condition: service_healthy
     networks:
       - cookbook-network
 
@@ -276,3 +351,4 @@ volumes:
   minio-data:
   rabbitmq-data:
   prometheus-data:
+  authentik-postgres-data:

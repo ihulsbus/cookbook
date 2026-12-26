@@ -16,12 +16,11 @@ cors:
   - DELETE
   - HEAD
 
-# Authentik (see cookbook/authentik/README.md) runs separately - it's not
-# part of this compose file. Only used to validate inbound tokens: this
-# service forwards the caller's own token downstream and has no client
-# credentials, database or broker of its own.
+# Points at the Authentik in docker-compose.yml. Only used to validate
+# inbound tokens: this service forwards the caller's own token downstream
+# and has no client credentials, database or broker of its own.
 oauth:
-  issuer: https://auth.gourmedy.com/application/o/cookbook-web/
+  issuer: http://auth.localhost:9100/application/o/cookbook-web/
   audience: cookbook-web
 
 # Downstream services. None of them is called at startup.

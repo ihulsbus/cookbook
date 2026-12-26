@@ -16,17 +16,11 @@ cors:
   - DELETE
   - HEAD
 
-# Authentik (see cookbook/authentik/README.md) runs separately - it's not
-# part of this compose file. issuer validates inbound tokens; clientid/
-# clientsecret are this service's own confidential-client credentials for
-# outbound service-to-service calls (see
-# cookbook/authentik/blueprints/cookbook-service.yaml).
-#
-# Copy this file to config.yaml (gitignored, see docker-compose.yml's
-# volumes for this service) and fill in clientsecret from your own
-# instance - never commit a real value here.
+# Points at the Authentik in docker-compose.yml. issuer validates inbound
+# tokens; clientid/clientsecret are for outbound service-to-service calls,
+# which nothing makes yet (see authentik/blueprints/cookbook-service.yaml).
 oauth:
-  issuer: https://auth.gourmedy.com/application/o/cookbook-web/
+  issuer: http://auth.localhost:9100/application/o/cookbook-web/
   audience: cookbook-web
   clientid: cookbook-web
   clientsecret: ""
@@ -45,8 +39,8 @@ rabbitmq:
   username: admin
   password: wENbwHUirBwZQbHpRB46egb9C
 
-# Service-account token for Authentik's admin API (KIT-33 uses this to
-# resolve users/groups) - fill in from your instance, never commit a
-# real value here. Unused until KIT-33 lands.
+# Token for Authentik's admin API, to look up users and manage households.
+# This one only exists in the local Authentik (authentik/local/local-dev.yaml);
+# never commit a real one.
 authentik:
-  apiToken: ""
+  apiToken: "local-dev-only"
