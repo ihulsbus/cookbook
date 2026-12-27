@@ -11,6 +11,7 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/google/uuid"
 	m "github.com/ihulsbus/cookbook/shared/models"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -74,7 +75,7 @@ func TestUnitFindAll_OK(t *testing.T) {
 
 	mock.ExpectQuery(regexp.QuoteMeta(`SELECT count(*) FROM "units" WHERE "units"."deleted_at" IS NULL`)).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
-	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "units" WHERE "units"."deleted_at" IS NULL LIMIT $1`)).
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "units" WHERE "units"."deleted_at" IS NULL ORDER BY full_name LIMIT $1`)).
 		WithArgs(25).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "full_name", "short_name"}).
 			AddRow(unit.ID, unit.FullName, unit.ShortName))
@@ -93,7 +94,7 @@ func TestUnitFindAll_Empty(t *testing.T) {
 
 	mock.ExpectQuery(regexp.QuoteMeta(`SELECT count(*) FROM "units" WHERE "units"."deleted_at" IS NULL`)).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
-	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "units" WHERE "units"."deleted_at" IS NULL LIMIT $1`)).
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "units" WHERE "units"."deleted_at" IS NULL ORDER BY full_name LIMIT $1`)).
 		WithArgs(25).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "full_name", "short_name"}))
 
@@ -220,10 +221,12 @@ func TestUnitUpdate_OK(t *testing.T) {
 	r := NewUnitRepository(db)
 
 	mock.ExpectBegin()
-	mock.ExpectExec(regexp.QuoteMeta(`UPDATE "units" SET "full_name"=$1,"short_name"=$2,"updated_at"=$3 WHERE "units"."deleted_at" IS NULL AND "id" = $4`)).
+	mock.ExpectExec(regexp.QuoteMeta(`UPDATE "units" SET "full_name"=$1,"short_name"=$2,"dimension"=$3,"to_base"=$4,"updated_at"=$5 WHERE "units"."deleted_at" IS NULL AND "id" = $6`)).
 		WithArgs(
 			unit.FullName,
 			unit.ShortName,
+			unit.Dimension,
+			unit.ToBase,
 			sqlmock.AnyArg(),
 			unit.ID,
 		).
@@ -240,10 +243,12 @@ func TestUnitUpdate_Err(t *testing.T) {
 	r := NewUnitRepository(db)
 
 	mock.ExpectBegin()
-	mock.ExpectExec(regexp.QuoteMeta(`UPDATE "units" SET "full_name"=$1,"short_name"=$2,"updated_at"=$3 WHERE "units"."deleted_at" IS NULL AND "id" = $4`)).
+	mock.ExpectExec(regexp.QuoteMeta(`UPDATE "units" SET "full_name"=$1,"short_name"=$2,"dimension"=$3,"to_base"=$4,"updated_at"=$5 WHERE "units"."deleted_at" IS NULL AND "id" = $6`)).
 		WithArgs(
 			unit.FullName,
 			unit.ShortName,
+			unit.Dimension,
+			unit.ToBase,
 			sqlmock.AnyArg(),
 			unit.ID,
 		).
@@ -254,6 +259,18 @@ func TestUnitUpdate_Err(t *testing.T) {
 
 	assert.Error(t, err)
 	assert.EqualError(t, err, "error")
+}
+
+func TestUnitUpdate_Duplicate(t *testing.T) {
+	db, mock := newMockDatabase(t)
+
+	mock.ExpectBegin()
+	mock.ExpectExec(`UPDATE "units"`).WillReturnError(&pgconn.PgError{Code: pgUniqueViolation})
+	mock.ExpectRollback()
+
+	_, err := NewUnitRepository(db).Update(unit)
+
+	assert.EqualError(t, err, "duplicate")
 }
 
 func TestUnitDelete_OK(t *testing.T) {

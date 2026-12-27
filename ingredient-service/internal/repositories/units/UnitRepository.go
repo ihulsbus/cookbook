@@ -5,8 +5,12 @@ import (
 
 	"github.com/google/uuid"
 	m "github.com/ihulsbus/cookbook/shared/models"
+	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 )
+
+// pgUniqueViolation is Postgres's SQLSTATE for a unique constraint violation.
+const pgUniqueViolation = "23505"
 
 type UnitRepository struct {
 	db *gorm.DB
@@ -26,7 +30,7 @@ func (r UnitRepository) FindAll(pagination m.PaginationRequest) ([]m.Unit, int64
 		return nil, 0, err
 	}
 
-	if err := r.db.Limit(pagination.Limit).Offset(pagination.Offset()).Find(&units).Error; err != nil {
+	if err := r.db.Order("full_name").Limit(pagination.Limit).Offset(pagination.Offset()).Find(&units).Error; err != nil {
 		return nil, 0, err
 	}
 
@@ -76,11 +80,17 @@ func (r UnitRepository) Create(unit m.Unit) (m.Unit, error) {
 	return unit, nil
 }
 
+// Update stores every field of unit. A name or abbreviation that is taken is
+// reported as "duplicate".
 func (r UnitRepository) Update(unit m.Unit) (m.Unit, error) {
 
 	if err := r.db.Transaction(func(tx *gorm.DB) error {
 
-		if err := tx.Updates(&unit).Error; err != nil {
+		if err := tx.Model(&unit).Select("FullName", "ShortName", "Dimension", "ToBase").Updates(&unit).Error; err != nil {
+			var pgErr *pgconn.PgError
+			if errors.As(err, &pgErr) && pgErr.Code == pgUniqueViolation {
+				return errors.New("duplicate")
+			}
 			return err
 		}
 

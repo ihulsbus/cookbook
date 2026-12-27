@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"ingredient-service/internal/services/inuse"
+	"ingredient-service/internal/services/invalid"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -46,7 +47,7 @@ var (
 	}
 )
 
-func (s *IngredientServiceMock) FindAll(pagination models.PaginationRequest) (models.PaginatedResponse[models.IngredientDTO], error) {
+func (s *IngredientServiceMock) FindAll(pagination models.PaginationRequest, query string) (models.PaginatedResponse[models.IngredientDTO], error) {
 	switch ingredient.Name {
 	case "findall":
 		ingredients = append(ingredients, ingredient)
@@ -103,6 +104,12 @@ func (s *IngredientServiceMock) Update(ingredientDTO models.IngredientDTO) (mode
 	switch ingredientDTO.Name {
 	case "update":
 		return ingredient, nil
+	case "invalid":
+		return models.IngredientDTO{}, invalid.Error("name is empty")
+	case "notfound":
+		return models.IngredientDTO{}, errors.New("not found")
+	case "duplicate":
+		return models.IngredientDTO{}, errors.New("duplicate")
 	default:
 		return ingredient, errors.New("error")
 	}
@@ -638,4 +645,21 @@ func TestIngredientCreate_PrincipalIsNotAUUID(t *testing.T) {
 	h.Create(c)
 
 	assert.Equal(t, http.StatusUnauthorized, w.Code)
+}
+
+func TestIngredientUpdate_Refused(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := NewIngredientHandlers(&IngredientServiceMock{}, &LoggerInterfaceMock{})
+
+	for name, want := range map[string]int{"invalid": http.StatusBadRequest, "notfound": http.StatusNotFound, "duplicate": http.StatusConflict} {
+		body, _ := json.Marshal(models.IngredientDTO{Name: name})
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodPut, "/", bytes.NewReader(body))
+		c.Params = gin.Params{{Key: "id", Value: uuid.NewString()}}
+
+		h.Update(c)
+
+		assert.Equal(t, want, w.Code, name)
+	}
 }

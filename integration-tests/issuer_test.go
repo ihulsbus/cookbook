@@ -65,16 +65,18 @@ type user struct {
 	token string
 }
 
-func (i *issuer) newUser(t *testing.T) user {
+// newUser returns a caller in the given Authentik groups.
+func (i *issuer) newUser(t *testing.T, groups ...string) user {
 	t.Helper()
 
 	id := uuid.New()
 	token := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{
-		"iss": i.url(),
-		"aud": audience,
-		"sub": id.String(),
-		"iat": time.Now().Unix(),
-		"exp": time.Now().Add(time.Hour).Unix(),
+		"iss":    i.url(),
+		"aud":    audience,
+		"sub":    id.String(),
+		"groups": groups,
+		"iat":    time.Now().Unix(),
+		"exp":    time.Now().Add(time.Hour).Unix(),
 	})
 	token.Header["kid"] = keyID
 	signed, err := token.SignedString(i.key)

@@ -3,6 +3,7 @@ package handlers
 import (
 	"errors"
 	"ingredient-service/internal/services/inuse"
+	"ingredient-service/internal/services/invalid"
 	"net/http"
 
 	m "github.com/ihulsbus/cookbook/shared/models"
@@ -129,7 +130,19 @@ func (h UnitHandlers) Update(ctx *gin.Context) {
 	unitDTO.ID = id
 
 	unitDTO, err = h.unitService.Update(unitDTO)
-	if err != nil {
+	var invalidErr invalid.Error
+	switch {
+	case err == nil:
+	case errors.As(err, &invalidErr):
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	case err.Error() == "not found":
+		ctx.JSON(http.StatusNotFound, gin.H{"error": "no unit found"})
+		return
+	case err.Error() == "duplicate":
+		ctx.JSON(http.StatusConflict, gin.H{"error": "a unit with this name or abbreviation already exists"})
+		return
+	default:
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}

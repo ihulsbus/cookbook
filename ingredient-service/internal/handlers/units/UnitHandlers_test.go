@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"ingredient-service/internal/services/inuse"
+	"ingredient-service/internal/services/invalid"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -65,6 +66,12 @@ func (s *UnitServiceMock) Update(unitDTO m.UnitDTO) (m.UnitDTO, error) {
 	switch unitDTO.FullName {
 	case "update":
 		return unit, nil
+	case "invalid":
+		return m.UnitDTO{}, invalid.Error("name or abbreviation is empty")
+	case "notfound":
+		return m.UnitDTO{}, errors.New("not found")
+	case "duplicate":
+		return m.UnitDTO{}, errors.New("duplicate")
 	default:
 		return unit, errors.New("error")
 	}
@@ -500,5 +507,22 @@ func TestUnitGetAll_Batch(t *testing.T) {
 			assert.Equal(t, tt.wantStatus, w.Code)
 			assert.Contains(t, w.Body.String(), tt.wantBody)
 		})
+	}
+}
+
+func TestUnitUpdate_Refused(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := NewUnitHandlers(&UnitServiceMock{}, &LoggerInterfaceMock{})
+
+	for name, want := range map[string]int{"invalid": http.StatusBadRequest, "notfound": http.StatusNotFound, "duplicate": http.StatusConflict} {
+		body, _ := json.Marshal(m.UnitDTO{FullName: name})
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodPut, "/", bytes.NewReader(body))
+		c.Params = gin.Params{{Key: "id", Value: uuid.NewString()}}
+
+		h.Update(c)
+
+		assert.Equal(t, want, w.Code, name)
 	}
 }

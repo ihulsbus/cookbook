@@ -2,10 +2,12 @@ package services
 
 import (
 	"errors"
+	"ingredient-service/internal/services/invalid"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/ihulsbus/cookbook/shared/models"
+	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -33,7 +35,7 @@ var (
 
 type IngredientRepositoryMock struct{}
 
-func (IngredientRepositoryMock) FindAll(pagination models.PaginationRequest) ([]models.Ingredient, int64, error) {
+func (IngredientRepositoryMock) FindAll(pagination models.PaginationRequest, query string) ([]models.Ingredient, int64, error) {
 	switch findAllIngredient.Name {
 	case "findall":
 		return []models.Ingredient{ingredient}, 1, nil
@@ -100,6 +102,10 @@ func (IngredientRepositoryMock) FindSimilar(name string, limit int) ([]models.In
 	}
 }
 
+func (r IngredientRepositoryMock) FindSuggestions(name string, limit int) ([]models.Ingredient, error) {
+	return r.FindSimilar(name, limit)
+}
+
 func (IngredientRepositoryMock) Create(ingredientInput models.Ingredient) (models.Ingredient, error) {
 	switch ingredientInput.Name {
 	case "create", "similar":
@@ -117,6 +123,8 @@ func (IngredientRepositoryMock) Update(ingredientInput models.Ingredient) (model
 		return ingredient, nil
 	case "ingredient":
 		return ingredient, nil
+	case "find":
+		return models.Ingredient{}, errors.New("duplicate")
 	default:
 		return models.Ingredient{}, errors.New("error")
 	}
@@ -136,7 +144,7 @@ func TestIngredientFindAll_OK(t *testing.T) {
 
 	findAllIngredient.Name = "findall"
 
-	result, err := s.FindAll(models.NormalizePagination(1, 25))
+	result, err := s.FindAll(models.NormalizePagination(1, 25), "")
 
 	assert.NoError(t, err)
 	assert.IsType(t, models.PaginatedResponse[models.IngredientDTO]{}, result)
@@ -149,7 +157,7 @@ func TestIngredientFindAll_Err(t *testing.T) {
 
 	findAllIngredient.Name = "error"
 
-	result, err := s.FindAll(models.NormalizePagination(1, 25))
+	result, err := s.FindAll(models.NormalizePagination(1, 25), "")
 
 	assert.Error(t, err)
 	assert.Equal(t, models.PaginatedResponse[models.IngredientDTO]{}, result)
@@ -161,7 +169,7 @@ func TestIngredientFindAll_NotFound(t *testing.T) {
 
 	findAllIngredient.Name = "notfound"
 
-	result, err := s.FindAll(models.NormalizePagination(1, 25))
+	result, err := s.FindAll(models.NormalizePagination(1, 25), "")
 
 	assert.Error(t, err)
 	assert.Equal(t, models.PaginatedResponse[models.IngredientDTO]{}, result)
@@ -403,7 +411,7 @@ func TestIngredientUpdate_NotFoundErr(t *testing.T) {
 
 	assert.Error(t, err)
 	assert.IsType(t, models.IngredientDTO{}, result)
-	assert.EqualError(t, err, "ingredient does not exist. nothing to update")
+	assert.EqualError(t, err, "not found")
 }
 
 func TestIngredientUpdate_Err(t *testing.T) {
@@ -416,7 +424,7 @@ func TestIngredientUpdate_Err(t *testing.T) {
 	result, err := s.Update(ingredientDTO)
 
 	assert.Error(t, err)
-	assert.EqualError(t, err, "error")
+	assert.EqualError(t, err, "internal server error")
 	assert.IsType(t, models.IngredientDTO{}, result)
 }
 
@@ -478,4 +486,23 @@ func TestIngredientFindByIDs(t *testing.T) {
 
 	_, err = s.FindByIDs(nil)
 	assert.EqualError(t, err, "internal server error")
+}
+
+func TestIngredientUpdate_Refused(t *testing.T) {
+	s := NewIngredientService(&IngredientRepositoryMock{}, usageStub{})
+	zero := decimal.Zero
+
+	for name, dto := range map[string]models.IngredientDTO{
+		"no name":      {ID: ingredient.ID},
+		"zero density": {ID: ingredient.ID, Name: "update", DensityGPerMl: &zero},
+		"huge weight":  {ID: ingredient.ID, Name: "update", GramsPerPiece: &maxFactor},
+	} {
+		_, err := s.Update(dto)
+
+		var invalidErr invalid.Error
+		assert.ErrorAs(t, err, &invalidErr, name)
+	}
+
+	_, err := s.Update(models.IngredientDTO{ID: ingredient.ID, Name: "find"})
+	assert.EqualError(t, err, "duplicate")
 }

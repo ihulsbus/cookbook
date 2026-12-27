@@ -3,6 +3,7 @@ package handlers
 import (
 	"errors"
 	"ingredient-service/internal/services/inuse"
+	"ingredient-service/internal/services/invalid"
 	"net/http"
 
 	m "github.com/ihulsbus/cookbook/shared/models"
@@ -15,7 +16,7 @@ import (
 )
 
 type IngredientService interface {
-	FindAll(pagination models.PaginationRequest) (models.PaginatedResponse[models.IngredientDTO], error)
+	FindAll(pagination models.PaginationRequest, query string) (models.PaginatedResponse[models.IngredientDTO], error)
 	FindByIDs(ids []uuid.UUID) ([]models.IngredientDTO, error)
 	FindSingle(ingredientDTO models.IngredientDTO) (models.IngredientDTO, error)
 	Create(ingredientDTO models.IngredientDTO, createdBy uuid.UUID, force bool) (models.IngredientDTO, []models.IngredientDTO, error)
@@ -56,7 +57,8 @@ func (h IngredientHandlers) principalID(ctx *gin.Context) (uuid.UUID, bool) {
 	return id, true
 }
 
-// GetAll serves GET /ingredient: a page of the catalog, or with ?ids=a,b,c exactly
+// GetAll serves GET /ingredient: a page of the catalog, with ?q= only the
+// ingredients whose name contains it, or with ?ids=a,b,c exactly
 // those ingredients, unpaged. Unknown IDs are left out.
 func (h IngredientHandlers) GetAll(ctx *gin.Context) {
 	ids, isBatch, err := hh.ParseIDList(ctx, "ids", hh.MaxBatchIDs)
@@ -80,7 +82,7 @@ func (h IngredientHandlers) GetAll(ctx *gin.Context) {
 		return
 	}
 
-	ingredientDTO, err := h.ingredientService.FindAll(pagination)
+	ingredientDTO, err := h.ingredientService.FindAll(pagination, ctx.Query("q"))
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -150,7 +152,7 @@ func (h IngredientHandlers) Create(ctx *gin.Context) {
 	ctx.JSON(http.StatusCreated, created)
 }
 
-// Suggest returns up to 5 ingredients similar to q, for a type-ahead
+// Suggest returns the ingredients that best match q, for a type-ahead
 // "pick an existing ingredient" UI.
 func (h IngredientHandlers) Suggest(ctx *gin.Context) {
 	candidates, err := h.ingredientService.Suggest(ctx.Query("q"))
@@ -186,7 +188,19 @@ func (h IngredientHandlers) Update(ctx *gin.Context) {
 	ingredientDTO.ID = id
 
 	ingredientDTO, err = h.ingredientService.Update(ingredientDTO)
-	if err != nil {
+	var invalidErr invalid.Error
+	switch {
+	case err == nil:
+	case errors.As(err, &invalidErr):
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	case err.Error() == "not found":
+		ctx.JSON(http.StatusNotFound, gin.H{"error": "no ingredient found"})
+		return
+	case err.Error() == "duplicate":
+		ctx.JSON(http.StatusConflict, gin.H{"error": "ingredient already exists"})
+		return
+	default:
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
