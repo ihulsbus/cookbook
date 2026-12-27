@@ -1,0 +1,64 @@
+version: 1
+metadata:
+  name: cookbook-local-dev
+  labels:
+    blueprints.goauthentik.io/instantiate: "true"
+
+# Only for docker-compose.yml, whose Authentik is reachable from this machine
+# alone. Never load this into a real instance: the passwords are public.
+
+entries:
+  # Creates the application to log in to, and the groups.
+  - model: authentik_blueprints.metaapplyblueprint
+    attrs:
+      identifiers:
+        name: cookbook-oidc
+      required: true
+
+  - model: authentik_core.user
+    identifiers:
+      username: demo
+    attrs:
+      name: Demo Cook
+      email: demo@example.com
+      password: cookbook
+      groups:
+        - !Find [authentik_core.group, [name, cookbook-user]]
+        - !Find [authentik_core.group, [name, cookbook-admin]]
+
+  # Someone to share recipes with.
+  - model: authentik_core.user
+    identifiers:
+      username: friend
+    attrs:
+      name: Friendly Neighbour
+      email: friend@example.com
+      password: cookbook
+      groups:
+        - !Find [authentik_core.group, [name, cookbook-user]]
+
+  # user-service looks up users and manages households with this token. It is
+  # also in docker/config/user-service/config.yaml.example.
+  - model: authentik_core.group
+    id: group-local-services
+    identifiers:
+      name: cookbook-local-services
+    attrs:
+      is_superuser: true
+  - model: authentik_core.user
+    id: user-local-service
+    identifiers:
+      username: cookbook-user-service
+    attrs:
+      name: Cookbook user-service
+      type: service_account
+      groups:
+        - !KeyOf group-local-services
+  - model: authentik_core.token
+    identifiers:
+      identifier: cookbook-user-service
+    attrs:
+      key: local-dev-only
+      intent: api
+      expiring: false
+      user: !KeyOf user-local-service

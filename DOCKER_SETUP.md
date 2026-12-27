@@ -36,9 +36,13 @@ This docker-compose configuration provides all the infrastructure dependencies n
     in `monitoring/alerts.yml`
 
 ### Authentication
-Authentication is handled by **Authentik**, run separately - it's not part
-of this compose file. See `authentik/README.md` for the OIDC provider
-(application, groups, scope mappings) setup.
+- **Authentik**: Port 9100 (http://auth.localhost:9100), only reachable from
+  this machine
+  - Users to log in to the app with: `demo` (also an admin of the app) and
+    `friend`, both with password `cookbook`
+  - Authentik's own admin: `akadmin` / `adminpassword`
+  - Set up by the blueprints in `authentik/blueprints` (the same ones a real
+    instance uses) and `authentik/local` (the users, only for this compose file)
 
 ### Reverse Proxy
 - **Traefik 3**:
@@ -54,14 +58,12 @@ of this compose file. See `authentik/README.md` for the OIDC provider
 chmod +x init-db.sh
 ```
 
-### 2. Set up each service's config file
+### 2. Service configuration
 
-Each of the 6 microservices reads its config from a file, not
-environment variables - see `docker/config/README.md` for the one-time
-copy step and filling in `oauth.clientsecret` from your Authentik
-instance (`authentik/README.md`).
+There is nothing to prepare: the services use the `config.yaml.example` files
+in `docker/config`. See `docker/config/README.md` to change a setting.
 
-### 3. Start all dependencies
+### 3. Start everything
 ```bash
 docker-compose up -d
 ```
@@ -71,6 +73,9 @@ This will start:
 - MinIO with automatic bucket creation
 - RabbitMQ
 - Traefik reverse proxy
+- Authentik with two users
+- The microservices, once Authentik is ready. That takes about a minute the
+  first time.
 
 ### 4. Verify all services are running
 ```bash
@@ -111,17 +116,20 @@ docker-compose logs -f rabbitmq
   - Password: `wENbwHUirBwZQbHpRB46egb9C`
   - Monitor queues, exchanges, and messages
 
+- **Authentik**: http://auth.localhost:9100/if/admin/
+  - Username: `akadmin`
+  - Password: `adminpassword`
+  - Manage users, groups and the login of the app
+
 - **Traefik Dashboard**: http://localhost:8080
   - View routing rules and service health
 
 ## Connecting Your Microservices
 
-`docker-compose up` starts the 6 Go microservices themselves too (not just
+`docker-compose up` starts the Go microservices themselves too (not just
 infrastructure) - each reads its configuration from a file mounted into
 its container, not from environment variables. See
-`docker/config/README.md` for the one-time setup (copying each service's
-`config.yaml.example` to a real, gitignored `config.yaml`) and how to
-change a setting afterwards.
+`docker/config/README.md` for how to change a setting.
 
 ## Frontend
 
@@ -138,12 +146,10 @@ This uses the `local` Angular configuration (`angular.json`), which
 swaps in `src/environments/environment.local.ts` - pointed at
 `http://localhost` (this compose file's Traefik entrypoint, which routes
 `/api/v2/*` to each backend service by path) instead of
-`https://api.gourmedy.com`. OIDC still points at the real Authentik
-instance (`auth.gourmedy.com`) either way, since Authentik isn't part of
-this compose file (see above) and the backend services validate tokens
-against that same real instance regardless of where they're running.
+`https://api.gourmedy.com`, and at the local Authentik. Open
+http://localhost:4200 and log in as `demo` or `friend`.
 
-The backend services' CORS config (`docker/config/*/config.yaml`) already
+The backend services' CORS config (`docker/config/*/config.yaml.example`) already
 allows `http://localhost:4200`, the default `ng serve` origin - no
 further setup needed on that side.
 
@@ -243,8 +249,7 @@ docker stats
 
 ## Authentik Configuration
 
-Authentik provides OAuth2/OIDC authentication - it runs separately from
-this compose file. See `authentik/README.md` and
+Authentik provides OAuth2/OIDC authentication. See
 `authentik/blueprints/cookbook-oidc.yaml` for the public `cookbook-web`
 application/provider setup (frontend login), and
 `authentik/blueprints/cookbook-service.yaml` for the confidential provider
@@ -330,6 +335,14 @@ docker volume rm cookbook_rabbitmq-data
 docker-compose up -d rabbitmq
 ```
 
+### Services exit with "oidc: discovery failed"
+
+They cannot reach Authentik, or it has not applied its blueprints:
+```bash
+docker-compose ps authentik
+docker-compose logs authentik-worker | grep -i blueprint
+```
+
 ### Port conflicts
 
 If ports are already in use:
@@ -372,6 +385,7 @@ All services are connected via the `cookbook-network` bridge network. Services c
 - `rabbitmq` - Message queue
 - `minio` - S3-compatible storage
 - `traefik` - Reverse proxy
+- `authentik` - Login, as `auth.localhost:9100`
 
 ## Data Persistence
 
@@ -379,6 +393,7 @@ Data is persisted in Docker volumes:
 - `postgres-data` - All 6 databases (recipes, ingredients, instructions, metadata, images, search)
 - `minio-data` - S3 bucket data and objects
 - `rabbitmq-data` - Message queue data and configurations
+- `authentik-postgres-data` - Authentik's users and settings
 
 ### Backup database
 
