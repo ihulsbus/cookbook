@@ -54,6 +54,9 @@ type S3Config struct {
 	AWSAccessSecret string
 	BucketName      string
 	Endpoint        string
+	// ForcePathStyle addresses a bucket as <endpoint>/<bucket> instead of
+	// <bucket>.<endpoint>, which needs a DNS record and certificate of its own.
+	ForcePathStyle bool
 }
 
 type RabbitMQConfig struct {

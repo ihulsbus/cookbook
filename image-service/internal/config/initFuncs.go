@@ -104,13 +104,13 @@ func initDatabase() {
 	Logger.Info("connected!")
 }
 
-func initS3(endpoint string, secret, key, region string) *s3.S3 {
+func initS3(endpoint string, secret, key, region string, forcePathStyle bool) *s3.S3 {
 	sess, err := session.NewSession(
 		&aws.Config{
 			Credentials:      credentials.NewStaticCredentials(key, secret, ""),
 			Endpoint:         aws.String(endpoint),
 			Region:           aws.String(region),
-			S3ForcePathStyle: aws.Bool(false),
+			S3ForcePathStyle: aws.Bool(forcePathStyle),
 		})
 	if err != nil {
 		panic(err)
