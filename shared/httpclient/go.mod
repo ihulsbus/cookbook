@@ -1,11 +1,9 @@
 module github.com/ihulsbus/cookbook/shared/httpclient
 
-go 1.26.10
-
-require github.com/sony/gobreaker v1.0.0
+go 1.27.0
 
 require (
-	github.com/MicahParks/jwkset v0.11.4 // indirect
+	github.com/MicahParks/jwkset v0.13.0 // indirect
 	github.com/MicahParks/keyfunc/v3 v3.9.1 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/bytedance/gopkg v0.1.4 // indirect
@@ -58,6 +56,7 @@ require (
 	github.com/gin-gonic/gin v1.12.0
 	github.com/ihulsbus/cookbook/shared/http v0.0.1
 	github.com/ihulsbus/cookbook/shared/oidc v0.0.1
+	github.com/sony/gobreaker v1.0.0
 )
 
 replace github.com/ihulsbus/cookbook/shared/oidc => ../oidc
