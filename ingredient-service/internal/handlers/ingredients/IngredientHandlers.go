@@ -2,8 +2,8 @@ package handlers
 
 import (
 	"errors"
+	"ingredient-service/internal/handlers/respond"
 	"ingredient-service/internal/services/inuse"
-	"ingredient-service/internal/services/invalid"
 	"net/http"
 
 	m "github.com/ihulsbus/cookbook/shared/models"
@@ -188,20 +188,8 @@ func (h IngredientHandlers) Update(ctx *gin.Context) {
 	ingredientDTO.ID = id
 
 	ingredientDTO, err = h.ingredientService.Update(ingredientDTO)
-	var invalidErr invalid.Error
-	switch {
-	case err == nil:
-	case errors.As(err, &invalidErr):
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	case err.Error() == "not found":
-		ctx.JSON(http.StatusNotFound, gin.H{"error": "no ingredient found"})
-		return
-	case err.Error() == "duplicate":
-		ctx.JSON(http.StatusConflict, gin.H{"error": "ingredient already exists"})
-		return
-	default:
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+	if err != nil {
+		respond.UpdateError(ctx, err, "ingredient", "ingredient already exists")
 		return
 	}
 
