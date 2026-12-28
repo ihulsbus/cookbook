@@ -277,6 +277,25 @@ services:
       traefik.http.services.bff_service.loadbalancer.server.port: "8080"
       traefik.http.services.bff_service.loadbalancer.healthcheck.path: "/health/live"
 
+  # The website. It has nothing to configure: the addresses of the API and
+  # Authentik are built into the image.
+  frontend:
+    image: ghcr.io/ihulsbus/cookbook-frontend:${FRONTEND_VERSION:-master}
+    container_name: cookbook-frontend
+    platform: linux/amd64
+    restart: unless-stopped
+    networks:
+      - cookbook-network
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "main"
+      traefik.http.routers.cookbook_frontend.rule: "Host(`gourmedy.com`)"
+      traefik.http.routers.cookbook_frontend.entrypoints: "websecure-public"
+      traefik.http.routers.cookbook_frontend.tls: "true"
+      traefik.http.routers.cookbook_frontend.tls.domains[0].main: "gourmedy.com"
+      traefik.http.services.cookbook_frontend.loadbalancer.server.port: "8080"
+      traefik.http.services.cookbook_frontend.loadbalancer.healthcheck.path: "/health/live"
+
 configs:
   # Shared by all services; each only reads the parts it needs. A variable such
   # as DATABASE_PASSWORD overrides database.password, but only for keys that are

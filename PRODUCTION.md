@@ -1,15 +1,15 @@
 # Production on a single server
 
-`docker-compose.prod.yml` runs the backend behind an existing Traefik. It is
+`docker-compose.prod.yml` runs the backend and the website behind an existing Traefik. It is
 one file: the services' configuration is part of it, and passwords come from an
-`.env` file next to it. The frontend is not included.
+`.env` file next to it.
 
 ## What has to be there
 
 - Docker Compose 2.23.1 or newer.
 - A Docker network `main` with
   - **Traefik**, with an entrypoint `websecure-public` that serves
-    `api.gourmedy.com` and `s3.gourmedy.com` over HTTPS;
+    `gourmedy.com`, `api.gourmedy.com` and `s3.gourmedy.com` over HTTPS;
   - **Postgres 18** or newer. Older versions lack `uuidv7()`, which the
     services use. Moving to a new major version takes a dump and a restore.
 - **Authentik** at `https://auth.gourmedy.com`, set up as below.
@@ -92,14 +92,34 @@ docker compose logs --tail 20 recipe-service
 
 search-service has no endpoints yet, so it always answers 404.
 
+The website itself has to answer 200:
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" https://gourmedy.com/app/home
+```
+
+## Adding the website to a running installation
+
+1. The image comes from the `cookbook-frontend` repository, which publishes it
+   after a merge to master. A new package on GitHub can start out private. If
+   the server may not download it, make the package public in its settings on
+   GitHub, or run `docker login ghcr.io` on the server.
+2. Replace the compose file on the server. `FRONTEND_VERSION` in `.env` is
+   optional, and `master` by default.
+3. Start it. The website needs a backend that is at least as new, so update
+   both:
+   ```bash
+   docker compose pull && docker compose up -d
+   ```
+
 ## Updating
 
 ```bash
 docker compose pull && docker compose up -d
 ```
 
-`COOKBOOK_VERSION=master` follows the master branch, so this installs whatever
-was merged last.
+`COOKBOOK_VERSION=master` and `FRONTEND_VERSION=master` follow the master branch
+of their repository, so this installs whatever was merged last.
 
 ## Afterwards
 
