@@ -221,3 +221,12 @@ func TestDo_UnexpectedStatus(t *testing.T) {
 	assert.Error(t, err)
 	assert.False(t, errors.Is(err, ErrNotFound))
 }
+
+func TestCreateGroup_NameTaken(t *testing.T) {
+	c, _ := newTestServer(t, "tok", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusBadRequest, map[string][]string{"name": {"Group with this name already exists."}})
+	})
+
+	_, err := c.CreateGroup(context.Background(), Group{Name: "The Smiths"})
+	assert.ErrorIs(t, err, ErrNameTaken)
+}

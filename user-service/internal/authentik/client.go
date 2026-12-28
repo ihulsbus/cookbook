@@ -20,6 +20,10 @@ import (
 // ErrNotFound is returned when a lookup finds no matching user or group.
 var ErrNotFound = errors.New("authentik: not found")
 
+// ErrNameTaken is returned when a group with the same name exists. Authentik
+// wants group names to be unique, whatever their parent.
+var ErrNameTaken = errors.New("authentik: name is taken")
+
 // User is the subset of Authentik's core user fields this client needs.
 // UUID is the stable identifier used as the OIDC `sub` claim. PK is
 // Authentik's internal integer id, needed because a group's `users`
@@ -117,6 +121,9 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		respBody, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode == http.StatusBadRequest && bytes.Contains(respBody, []byte("name already exists")) {
+			return ErrNameTaken
+		}
 		return fmt.Errorf("authentik: unexpected status %d from %s %s: %s", resp.StatusCode, method, path, respBody)
 	}
 
@@ -202,6 +209,7 @@ func (c *Client) GetGroup(ctx context.Context, pk string) (Group, error) {
 	return g, nil
 }
 
+// CreateGroup returns ErrNameTaken if another group has the same name.
 func (c *Client) CreateGroup(ctx context.Context, g Group) (Group, error) {
 	var created Group
 	if err := c.do(ctx, http.MethodPost, "/api/v3/core/groups/", nil, g, &created); err != nil {

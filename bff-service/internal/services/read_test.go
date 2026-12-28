@@ -15,7 +15,7 @@ import (
 func fullBackend() *backend {
 	recipe, flour, salt, gram := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	return &backend{
-		recipe: m.RecipeDTO{ID: recipe, Name: "bread", OwnerID: uuid.New(), ServingCount: 2},
+		recipe: m.RecipeDTO{ID: recipe, Name: "bread", OwnerID: uuid.New(), ServingCount: 2, Permissions: &m.RecipePermissions{CanEdit: true}},
 		// Deliberately out of order.
 		amounts:      []m.AmountDTO{{IngredientID: salt, UnitID: gram, Position: 2}, {IngredientID: flour, UnitID: gram, Position: 1}},
 		ingredients:  []m.IngredientDTO{{ID: flour, Name: "flour"}, {ID: salt, Name: "salt"}},
@@ -50,6 +50,7 @@ func TestRecipe_Complete(t *testing.T) {
 	assert.Equal(t, "knead", got.Instructions[0].Description)
 	assert.Equal(t, 30, got.Metadata.PreparationTime)
 	assert.Equal(t, "https://img", got.Images[0].URL)
+	assert.Equal(t, m.RecipePermissions{CanEdit: true}, got.Permissions)
 	assert.Empty(t, got.Warnings)
 }
 

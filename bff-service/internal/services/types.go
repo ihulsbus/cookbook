@@ -65,6 +65,8 @@ type FullRecipe struct {
 	Metadata     *m.RecipeMetadataDTO `json:"metadata"`
 	Images       []m.ImageDataDTO     `json:"images"`
 	Warnings     []Warning            `json:"warnings"`
+	// Permissions is what the caller may do, as computed by recipe-service.
+	Permissions m.RecipePermissions `json:"permissions"`
 }
 
 // BrowseQuery selects one page of recipe cards.

@@ -335,8 +335,8 @@ frontend should call another service directly only for:
 | Catalog administration | Writes on `/ingredient`, `/unit` and `/metadata/{tag,category,cuisinetype,difficultylevel,preparationtime}` | One service each, nothing to combine |
 
 These have no BFF endpoint yet, so they are still direct as well: reading those
-catalogs to fill pickers and filters, and deleting, restoring and sharing a
-recipe or changing its visibility.
+catalogs to fill pickers and filters, deleting, restoring and sharing a recipe
+or changing its visibility, and finding users and managing households (`/user`).
 
 How the BFF handles failures:
 

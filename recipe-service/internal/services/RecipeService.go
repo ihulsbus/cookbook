@@ -86,8 +86,8 @@ func (s RecipeService) trashCutoff() time.Time {
 
 // FindAll gets all recipes visible to requesterID, narrowed by scope
 // (?scope=mine|shared|public|all) and filter (?q=, ?ids=) and ordered by sort (?sort=created_at:desc).
-// requesterGroups is only consulted for ScopeShared, to also surface
-// recipes shared with a group requesterID belongs to.
+// requesterGroups also surfaces recipes shared with a group requesterID
+// belongs to.
 func (s RecipeService) FindAll(pagination m.PaginationRequest, requesterID uuid.UUID, requesterGroups []string, scope m.RecipeListScope, filter m.RecipeFilter, sort string) (m.PaginatedResponse[m.RecipeDTO], error) {
 	if scope == "" {
 		scope = m.ScopeAll
@@ -184,7 +184,9 @@ func (s RecipeService) FindSingle(recipeDTO m.RecipeDTO, requesterID uuid.UUID, 
 		}
 	}
 
-	if recipe.OwnerID != requesterID && recipe.Visibility != m.VisibilityPublic {
+	// Deleting and sharing stay with the owner, see Delete and UpsertShare.
+	permissions := m.RecipePermissions{CanEdit: true, CanDelete: true, CanShare: true}
+	if recipe.OwnerID != requesterID {
 		shares, err := s.recipe.FindShares(recipe.ID)
 		if err != nil {
 			return m.RecipeDTO{}, errors.New("internal server error")
@@ -192,9 +194,12 @@ func (s RecipeService) FindSingle(recipeDTO m.RecipeDTO, requesterID uuid.UUID, 
 		if !canRead(recipe, shares, requesterID, requesterGroups) {
 			return m.RecipeDTO{}, errors.New("not found")
 		}
+		permissions = m.RecipePermissions{CanEdit: canWrite(recipe, shares, requesterID, requesterGroups)}
 	}
 
-	return recipe.ConvertToDTO(), nil
+	found := recipe.ConvertToDTO()
+	found.Permissions = &permissions
+	return found, nil
 }
 
 // canRead reports whether requesterID (member of requesterGroups) may
@@ -303,7 +308,8 @@ func (s RecipeService) Create(recipeDTO m.RecipeDTO, ownerID uuid.UUID) (m.Recip
 }
 
 // Update applies changes to a recipe. The owner, or a requester holding a
-// write share on it, may update its content.
+// write share on it, may update its content. Visibility stays the owner's
+// decision, as in UpdateVisibility: anyone else's value is ignored.
 func (s RecipeService) Update(recipeDTO m.RecipeDTO, requesterID uuid.UUID, requesterGroups []string) (m.RecipeDTO, error) {
 	var updatedRecipe m.Recipe
 
@@ -320,6 +326,7 @@ func (s RecipeService) Update(recipeDTO m.RecipeDTO, requesterID uuid.UUID, requ
 		if !canWrite(originalRecipe, shares, requesterID, requesterGroups) {
 			return m.RecipeDTO{}, errors.New("not found")
 		}
+		recipeDTO.Visibility = originalRecipe.Visibility
 	}
 
 	if recipeDTO.Name == "" {

@@ -16,6 +16,7 @@ func TestMetadataPurgeRecipe_DeletesJoinRowsAndMetadata(t *testing.T) {
 	r := NewRecipeMetadataRepository(db)
 	recipeID := uuid.New()
 
+	mock.MatchExpectationsInOrder(false) // GORM clears the join tables in random order
 	mock.ExpectBegin()
 
 	mock.ExpectExec(regexp.QuoteMeta(`DELETE FROM "recipe_categories" WHERE "recipe_categories"."recipe_metadata_recipe_id" = $1`)).

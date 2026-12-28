@@ -36,8 +36,8 @@ func NewDatabaseRepository(db *gorm.DB) *DatabaseRepository {
 //   - ScopeShared: recipes shared with requesterID directly or via one
 //     of requesterGroups, excluding ones requesterID owns.
 //   - ScopePublic: every public recipe, including ones requesterID owns.
-//   - ScopeAll (default): recipes requesterID owns, plus every public
-//     recipe.
+//   - ScopeAll (default): recipes requesterID owns, public recipes, and
+//     recipes shared with requesterID as in ScopeShared.
 //
 // sortColumn/sortDirection are pre-validated by the caller
 // (RecipeService.parseSort) against a fixed allowlist, so interpolating
@@ -54,19 +54,16 @@ func (r DatabaseRepository) FindAll(pagination m.PaginationRequest, requesterID 
 		where = "owner_id = ?"
 		args = []interface{}{requesterID}
 	case m.ScopeShared:
-		if len(requesterGroups) > 0 {
-			where = `owner_id != ? AND id IN (SELECT recipe_id FROM recipe_shares WHERE (target_type = 'user' AND target_id = ?) OR (target_type = 'group' AND target_id IN ?))`
-			args = []interface{}{requesterID, requesterID.String(), requesterGroups}
-		} else {
-			where = `owner_id != ? AND id IN (SELECT recipe_id FROM recipe_shares WHERE target_type = 'user' AND target_id = ?)`
-			args = []interface{}{requesterID, requesterID.String()}
-		}
+		shared, sharedArgs := sharedWith(requesterID, requesterGroups)
+		where = "owner_id != ? AND " + shared
+		args = append([]interface{}{requesterID}, sharedArgs...)
 	case m.ScopePublic:
 		where = "visibility = ?"
 		args = []interface{}{m.VisibilityPublic}
 	default: // ScopeAll
-		where = "owner_id = ? OR visibility = ?"
-		args = []interface{}{requesterID, m.VisibilityPublic}
+		shared, sharedArgs := sharedWith(requesterID, requesterGroups)
+		where = "owner_id = ? OR visibility = ? OR " + shared
+		args = append([]interface{}{requesterID, m.VisibilityPublic}, sharedArgs...)
 	}
 
 	if err := r.db.Model(&m.Recipe{}).Where(where, args...).Scopes(matching(filter)).Count(&total).Error; err != nil {
@@ -82,6 +79,17 @@ func (r DatabaseRepository) FindAll(pagination m.PaginationRequest, requesterID 
 	}
 
 	return recipes, total, nil
+}
+
+// sharedWith is the condition, with its arguments, for recipes shared with
+// requesterID directly or via one of requesterGroups.
+func sharedWith(requesterID uuid.UUID, requesterGroups []string) (string, []interface{}) {
+	if len(requesterGroups) == 0 {
+		return `id IN (SELECT recipe_id FROM recipe_shares WHERE target_type = 'user' AND target_id = ?)`,
+			[]interface{}{requesterID.String()}
+	}
+	return `id IN (SELECT recipe_id FROM recipe_shares WHERE (target_type = 'user' AND target_id = ?) OR (target_type = 'group' AND target_id IN ?))`,
+		[]interface{}{requesterID.String(), requesterGroups}
 }
 
 // likeEscaper makes a search text match literally inside a LIKE pattern.

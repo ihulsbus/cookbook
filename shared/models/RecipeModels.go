@@ -35,8 +35,8 @@ const (
 	// ScopeShared returns recipes shared with the requester directly or
 	// via a group (owner excluded), resolved against recipe_shares.
 	ScopeShared RecipeListScope = "shared"
-	// ScopeAll (the default) returns owned plus every public recipe -
-	// the set GET /recipe always returned before ?scope existed.
+	// ScopeAll (the default) returns every recipe the requester can read:
+	// owned, public, or shared with them.
 	ScopeAll RecipeListScope = "all"
 	// ScopePublic returns every public recipe, the requester's own included.
 	ScopePublic RecipeListScope = "public"
@@ -124,6 +124,16 @@ type RecipeDTO struct {
 	// when it was deleted, and when it will be permanently removed.
 	DeletedAt *time.Time `json:"deleted_at,omitempty"`
 	PurgeAt   *time.Time `json:"purge_at,omitempty"`
+	// Permissions is only set when reading a single recipe. Read-only.
+	Permissions *RecipePermissions `json:"permissions,omitempty"`
+}
+
+// RecipePermissions is what the requester may do with a recipe besides
+// reading it, so a client can leave out actions that would be refused.
+type RecipePermissions struct {
+	CanEdit   bool `json:"canEdit"`
+	CanDelete bool `json:"canDelete"`
+	CanShare  bool `json:"canShare"`
 }
 
 func (r RecipeDTO) ConvertFromDTO() Recipe {
