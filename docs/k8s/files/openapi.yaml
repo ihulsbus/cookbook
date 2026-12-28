@@ -335,7 +335,7 @@ paths:
                   name: Test
                   description: test
                   serving_count: 1
-        description: "Update a recipe. Omit the ID field in the body. It will be set based on the path parameter. \r\nID's in the body will be overwritten"
+        description: "Update a recipe. Omit the ID field in the body. It will be set based on the path parameter. \r\nID's in the body will be overwritten, and only the owner can change the visibility"
     delete:
       summary: Delete recipe
       tags:
@@ -522,6 +522,230 @@ paths:
           $ref: '#/components/responses/Internal-server-error'
       operationId: restore-recipe
       description: Takes a recipe out of the trash. Owner only, and only within the retention window (trash.retentionDays, 30 days by default). 404 covers a recipe the caller doesn't own, one that isn't in the trash, and one whose window has passed. List the trash with GET /recipe?scope=trash.
+  /user/users:
+    get:
+      summary: Find a user
+      tags:
+        - user
+      operationId: find-user
+      description: >-
+        Finds one user by their exact username or email address. Never matches partially, so users cannot be listed.
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema:
+            type: string
+          description: A username or email address
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSummary'
+        '400':
+          $ref: '#/components/responses/Bad-request'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/Not-Found'
+        '500':
+          $ref: '#/components/responses/Internal-server-error'
+  '/user/users/{UserID}':
+    parameters:
+      - $ref: '#/components/parameters/UserID'
+    get:
+      summary: Get the name of a user
+      tags:
+        - user
+      operationId: get-user
+      description: >-
+        Without the username, which only a search returns.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSummary'
+        '400':
+          $ref: '#/components/responses/Bad-request'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/Not-Found'
+        '500':
+          $ref: '#/components/responses/Internal-server-error'
+  /user/me/households:
+    get:
+      summary: List the caller's households
+      tags:
+        - user
+      operationId: get-my-households
+      description: >-
+        Every household the caller belongs to, with its members.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Household'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/Not-Found'
+        '500':
+          $ref: '#/components/responses/Internal-server-error'
+  /user/households:
+    post:
+      summary: Create a household
+      tags:
+        - user
+      operationId: create-household
+      description: >-
+        The caller becomes its owner and first member. The change shows in the token's groups, and so in access to recipes shared with the household, once the user's token is renewed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  description: Unique among all households
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Household'
+        '400':
+          $ref: '#/components/responses/Bad-request'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/Not-Found'
+        '409':
+          description: The name is already taken
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/Internal-server-error'
+  '/user/households/{HouseholdID}':
+    parameters:
+      - $ref: '#/components/parameters/HouseholdID'
+    delete:
+      summary: Delete a household
+      tags:
+        - user
+      operationId: delete-household
+      description: >-
+        Owner only. Recipes shared with it are no longer shared with its members.
+      responses:
+        '204':
+          description: Done
+        '400':
+          $ref: '#/components/responses/Bad-request'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Insufficient-permissions'
+        '404':
+          $ref: '#/components/responses/Not-Found'
+        '500':
+          $ref: '#/components/responses/Internal-server-error'
+  '/user/households/{HouseholdID}/members':
+    parameters:
+      - $ref: '#/components/parameters/HouseholdID'
+    post:
+      summary: Add someone to a household
+      tags:
+        - user
+      operationId: add-household-member
+      description: >-
+        Owner only. Adding a member again changes nothing. The change shows in the token's groups, and so in access to recipes shared with the household, once the user's token is renewed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query]
+              properties:
+                query:
+                  type: string
+                  description: Their exact username or email address
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Household'
+        '400':
+          $ref: '#/components/responses/Bad-request'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Insufficient-permissions'
+        '404':
+          $ref: '#/components/responses/Not-Found'
+        '500':
+          $ref: '#/components/responses/Internal-server-error'
+  '/user/households/{HouseholdID}/members/{UserID}':
+    parameters:
+      - $ref: '#/components/parameters/HouseholdID'
+      - $ref: '#/components/parameters/UserID'
+    delete:
+      summary: Remove someone from a household
+      tags:
+        - user
+      operationId: remove-household-member
+      description: >-
+        Owner only. The owner cannot be removed. The change shows in the token's groups, and so in access to recipes shared with the household, once the user's token is renewed.
+      responses:
+        '204':
+          description: Done
+        '400':
+          $ref: '#/components/responses/Bad-request'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Insufficient-permissions'
+        '404':
+          $ref: '#/components/responses/Not-Found'
+        '500':
+          $ref: '#/components/responses/Internal-server-error'
+  '/user/households/{HouseholdID}/leave':
+    parameters:
+      - $ref: '#/components/parameters/HouseholdID'
+    post:
+      summary: Leave a household
+      tags:
+        - user
+      operationId: leave-household
+      description: >-
+        Not for the owner, who can only delete the household. The change shows in the token's groups, and so in access to recipes shared with the household, once the user's token is renewed.
+      responses:
+        '204':
+          description: Done
+        '400':
+          $ref: '#/components/responses/Bad-request'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/Not-Found'
+        '500':
+          $ref: '#/components/responses/Internal-server-error'
   /images:
     get:
       summary: Get all images
@@ -2356,6 +2580,11 @@ paths:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/LimitParam'
         - $ref: '#/components/parameters/IDsParam'
+        - name: q
+          in: query
+          description: Only ingredients whose name contains this text, whatever the case and accents.
+          schema:
+            type: string
       responses:
         '200':
           description: OK
@@ -2387,7 +2616,7 @@ paths:
       operationId: get-all-ingredient
       x-stoplight:
         id: beppedunt2x3u
-      description: Get all ingredients known to the API in a paginated format
+      description: Get all ingredients known to the API in a paginated format, sorted by name
       requestBody:
         description: No body
         content:
@@ -2484,10 +2713,9 @@ paths:
           $ref: '#/components/responses/Internal-server-error'
       operationId: suggest-ingredient
       description: >-
-        Returns up to 5 ingredients similar to q (pg_trgm similarity,
-        KIT-77), for a type-ahead "pick an existing ingredient" UI -
-        the same similarity check POST /ingredient's duplicate
-        prevention uses.
+        Returns up to 10 ingredients for a type-ahead "pick an existing
+        ingredient" UI: names that start with q first, then names that
+        contain or resemble it (pg_trgm similarity).
   '/ingredient/{IngredientID}':
     parameters:
       - $ref: '#/components/parameters/IngredientID'
@@ -2550,12 +2778,22 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Insufficient-permissions'
+        '404':
+          $ref: '#/components/responses/Not-Found'
+        '409':
+          description: The name is already taken
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/Internal-server-error'
       operationId: update-ingredient
       x-stoplight:
         id: atushs1890z8s
-      description: Update an ingredient
+      description: >-
+        Update an ingredient. A density_g_per_ml or grams_per_piece that is
+        left out is cleared.
       requestBody:
         description: 'Updates an ingredient. ID field must be omitted. If presented, field will be ignored'
         content:
@@ -2747,12 +2985,20 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Insufficient-permissions'
+        '404':
+          $ref: '#/components/responses/Not-Found'
+        '409':
+          description: The name or abbreviation is already taken
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/Internal-server-error'
       operationId: update-unit
       x-stoplight:
         id: ycj74u83owovd
-      description: Update a unit
+      description: Update a unit. Every field is replaced.
       requestBody:
         description: 'Updates an unit. ID field must be omitted. If presented, field will be ignored'
         content:
@@ -3032,7 +3278,7 @@ components:
       type: object
       title: FullRecipe
       description: Everything needed to show one recipe
-      required: [id, name, description, serving_count, owner_id, visibility, created_at, updated_at, ingredients, instructions, metadata, images, warnings]
+      required: [id, name, description, serving_count, owner_id, visibility, created_at, updated_at, ingredients, instructions, metadata, images, warnings, permissions]
       properties:
         id:
           type: string
@@ -3064,6 +3310,8 @@ components:
           description: In order of sequence
           items:
             $ref: '#/components/schemas/RecipeInstructionStep'
+        permissions:
+          $ref: '#/components/schemas/RecipePermissions'
         metadata:
           description: Null when the recipe has none, or when warnings lists it as unavailable
           anyOf:
@@ -3078,6 +3326,54 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RecipeWarning'
+    RecipePermissions:
+      type: object
+      title: RecipePermissions
+      description: What the caller may do with a recipe besides reading it. Read-only.
+      required: [canEdit, canDelete, canShare]
+      properties:
+        canEdit:
+          type: boolean
+          description: Change its content. True for the owner and for a write share.
+        canDelete:
+          type: boolean
+          description: Move it to the trash. Owner only.
+        canShare:
+          type: boolean
+          description: Manage its shares and visibility. Owner only.
+    UserSummary:
+      type: object
+      title: UserSummary
+      required: [id, display_name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        username:
+          type: string
+          description: Only in search results and household members
+        display_name:
+          type: string
+    Household:
+      type: object
+      title: Household
+      description: A group of users to share recipes with. Share with target_type "group" and this id.
+      required: [id, name, owner_id, members]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        owner_id:
+          type: string
+          format: uuid
+          description: The only one who can change its members or delete it
+        members:
+          type: array
+          description: Includes the owner
+          items:
+            $ref: '#/components/schemas/UserSummary'
     RecipeIngredientLine:
       type: object
       title: RecipeIngredientLine
@@ -3699,6 +3995,9 @@ components:
           type: string
           format: date-time
           description: When a trashed recipe and everything attached to it will be permanently deleted. Only set in ?scope=trash results. Read-only.
+        permissions:
+          $ref: '#/components/schemas/RecipePermissions'
+          description: Only set when getting a single recipe. Read-only.
     Visibility:
       type: string
       title: Visibility
@@ -3729,7 +4028,7 @@ components:
           description: Whether target_id identifies a single user (by ID) or a group (by name)
         target_id:
           type: string
-          description: A user ID (UUID) for target_type "user", or a group name for target_type "group"
+          description: A user ID (UUID) for target_type "user", or a group for target_type "group" (the ID of a household, or the name of any other group)
         permission:
           type: string
           enum:
@@ -4095,6 +4394,22 @@ components:
         type: string
         format: uuid
       description: UUID of a recipe
+    HouseholdID:
+      name: HouseholdID
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+      description: UUID of a household
+    UserID:
+      name: UserID
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+      description: UUID of a user
     ScopeParam:
       name: scope
       in: query
@@ -4108,7 +4423,7 @@ components:
           - all
           - trash
         default: all
-      description: Narrows the result to recipes the caller owns ("mine"), recipes explicitly shared with the caller directly or via a group ("shared"), every public recipe including the caller's own ("public"), owned-plus-public, the default behavior ("all"), or the caller's own deleted recipes that can still be restored, most recently deleted first ("trash")
+      description: Narrows the result to recipes the caller owns ("mine"), recipes explicitly shared with the caller directly or via a group ("shared"), every public recipe including the caller's own ("public"), every recipe the caller can read, the default behavior ("all"), or the caller's own deleted recipes that can still be restored, most recently deleted first ("trash")
     CardScopeParam:
       name: scope
       in: query
@@ -4121,7 +4436,7 @@ components:
           - public
           - all
         default: all
-      description: Recipes the caller owns ("mine"), recipes shared with the caller ("shared"), every public recipe including the caller's own ("public"), or owned plus public ("all")
+      description: Recipes the caller owns ("mine"), recipes shared with the caller ("shared"), every public recipe including the caller's own ("public"), or every recipe the caller can read ("all")
     SearchParam:
       name: q
       in: query
@@ -4348,3 +4663,5 @@ tags:
   - name: search
   - name: tag
   - name: unit
+  - name: user
+    description: User lookup and self-service households

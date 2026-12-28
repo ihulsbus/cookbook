@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -315,4 +316,17 @@ func TestListMyHouseholds_PrincipalIsNotAUUID(t *testing.T) {
 	h.ListMyHouseholds(c)
 
 	assert.Equal(t, http.StatusUnauthorized, w.Code)
+}
+
+func TestCreateHousehold_NameTaken(t *testing.T) {
+	h := newHandlers(&userServiceMock{
+		createHousehold: func(context.Context, uuid.UUID, string) (m.HouseholdDTO, error) {
+			return m.HouseholdDTO{}, errors.New("duplicate")
+		},
+	})
+
+	w := httptest.NewRecorder()
+	h.CreateHousehold(authedContext(w, httptest.NewRequest(http.MethodPost, "/api/v2/user/households", strings.NewReader(`{"name":"The Smiths"}`))))
+
+	assert.Equal(t, http.StatusConflict, w.Code)
 }

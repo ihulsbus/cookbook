@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 	hh "github.com/ihulsbus/cookbook/shared/http"
@@ -199,6 +200,9 @@ func (s *UserService) ListMyHouseholds(ctx context.Context, userID uuid.UUID) ([
 	households := make([]m.HouseholdDTO, 0, len(au.Groups))
 	for _, pk := range au.Groups {
 		g, err := s.authentik.GetGroup(ctx, pk)
+		if errors.Is(err, authentik.ErrNotFound) {
+			continue // deleted a moment ago
+		}
 		if err != nil {
 			return nil, errors.New("internal server error")
 		}
@@ -220,6 +224,7 @@ func (s *UserService) ListMyHouseholds(ctx context.Context, userID uuid.UUID) ([
 // CreateHousehold creates a new household group owned by ownerID, who
 // is also its first member.
 func (s *UserService) CreateHousehold(ctx context.Context, ownerID uuid.UUID, name string) (m.HouseholdDTO, error) {
+	name = strings.TrimSpace(name)
 	if name == "" {
 		return m.HouseholdDTO{}, errors.New("name is required")
 	}
@@ -246,6 +251,9 @@ func (s *UserService) CreateHousehold(ctx context.Context, ownerID uuid.UUID, na
 			"owner":              ownerID.String(),
 		},
 	})
+	if errors.Is(err, authentik.ErrNameTaken) {
+		return m.HouseholdDTO{}, errors.New("duplicate")
+	}
 	if err != nil {
 		return m.HouseholdDTO{}, errors.New("internal server error")
 	}

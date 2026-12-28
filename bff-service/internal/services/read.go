@@ -133,6 +133,9 @@ func (s *ReadService) Recipe(ctx context.Context, id uuid.UUID) (FullRecipe, err
 		Images:       append([]m.ImageDataDTO{}, images...),
 		Warnings:     []Warning{},
 	}
+	if recipe.Permissions != nil {
+		full.Permissions = *recipe.Permissions
+	}
 	if len(metadata) > 0 {
 		full.Metadata = &metadata[0]
 	}

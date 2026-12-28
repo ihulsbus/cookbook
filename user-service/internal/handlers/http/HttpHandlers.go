@@ -152,6 +152,8 @@ func (h HttpHandlers) CreateHousehold(ctx *gin.Context) {
 		switch err.Error() {
 		case "name is required":
 			ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		case "duplicate":
+			ctx.JSON(http.StatusConflict, gin.H{"error": "a household with this name already exists"})
 		case "user not found":
 			ctx.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
 		default:

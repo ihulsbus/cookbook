@@ -209,3 +209,39 @@ func TestStaleAndDuplicateEventsAreIgnored(t *testing.T) {
 		assert.Equal(t, "private", row.Visibility, s.name)
 	}
 }
+
+// TestSharedRecipePermissions covers what someone gets who may read, and then
+// also change, a recipe of another owner.
+func TestSharedRecipePermissions(t *testing.T) {
+	t.Parallel()
+	household := uuid.NewString()
+	owner, member := env.issuer.newUser(t), env.issuer.newUser(t, household)
+	path := "/api/v2/recipe/" + createRecipe(t, owner).ID.String()
+	read := func(caller user) m.RecipeDTO {
+		return decode[m.RecipeDTO](t, send(t, caller, http.MethodGet, env.recipe, path, nil), http.StatusOK)
+	}
+	share := func(permission m.SharePermission) {
+		shared := send(t, owner, http.MethodPut, env.recipe, path+"/shares",
+			m.RecipeShareDTO{TargetType: m.ShareTargetGroup, TargetID: household, Permission: permission})
+		require.Equal(t, http.StatusOK, shared.status, string(shared.body))
+	}
+
+	recipe := read(owner)
+	assert.Equal(t, &m.RecipePermissions{CanEdit: true, CanDelete: true, CanShare: true}, recipe.Permissions)
+
+	share(m.SharePermissionRead)
+	assert.Equal(t, &m.RecipePermissions{}, read(member).Permissions)
+	for _, scope := range []string{"all", "shared"} {
+		page := decode[m.PaginatedResponse[m.RecipeDTO]](t,
+			send(t, member, http.MethodGet, env.recipe, "/api/v2/recipe?scope="+scope+"&ids="+recipe.ID.String(), nil), http.StatusOK)
+		assert.Len(t, page.Data, 1, scope)
+	}
+
+	share(m.SharePermissionWrite)
+	assert.Equal(t, &m.RecipePermissions{CanEdit: true}, read(member).Permissions)
+	updated := send(t, member, http.MethodPut, env.recipe, path, m.RecipeDTO{Name: "changed", Visibility: m.VisibilityPublic})
+	require.Equal(t, http.StatusOK, updated.status, string(updated.body))
+	recipe = read(owner)
+	assert.Equal(t, "changed", recipe.Name)
+	assert.Equal(t, m.VisibilityPrivate, recipe.Visibility, "only the owner decides who can see it")
+}

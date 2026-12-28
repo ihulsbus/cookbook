@@ -80,6 +80,11 @@ func (f *fakeAuthentik) GetGroup(_ context.Context, pk string) (authentik.Group,
 }
 
 func (f *fakeAuthentik) CreateGroup(_ context.Context, g authentik.Group) (authentik.Group, error) {
+	for _, existing := range f.groups {
+		if existing.Name == g.Name {
+			return authentik.Group{}, authentik.ErrNameTaken
+		}
+	}
 	f.nextGroupPK++
 	g.PK = uuid.New().String()
 	f.groups[g.PK] = g
@@ -250,9 +255,20 @@ func TestCreateHousehold(t *testing.T) {
 	assert.Equal(t, "Alice", dto.Members[0].DisplayName)
 }
 
+func TestCreateHousehold_NameTaken(t *testing.T) {
+	s, ak, _ := newTestService()
+	owner := authentik.User{PK: 1, UUID: uuid.New().String(), Username: "alice"}
+	ak.addUser(owner)
+	seedHousehold(ak, "The Smiths", owner)
+	ownerID, _ := uuid.Parse(owner.UUID)
+
+	_, err := s.CreateHousehold(context.Background(), ownerID, " The Smiths ")
+	assert.EqualError(t, err, "duplicate")
+}
+
 func TestCreateHousehold_NameRequired(t *testing.T) {
 	s, _, _ := newTestService()
-	_, err := s.CreateHousehold(context.Background(), uuid.New(), "")
+	_, err := s.CreateHousehold(context.Background(), uuid.New(), " ")
 	assert.EqualError(t, err, "name is required")
 }
 
@@ -379,4 +395,15 @@ func TestDeleteHousehold_Forbidden(t *testing.T) {
 
 	err := s.DeleteHousehold(context.Background(), household.PK, notOwnerID)
 	assert.EqualError(t, err, "forbidden")
+}
+
+func TestListMyHouseholds_SkipsDeletedGroup(t *testing.T) {
+	s, ak, _ := newTestService()
+	id := uuid.New()
+	ak.addUser(authentik.User{PK: 1, UUID: id.String(), Username: "alice", Groups: []string{"deleted"}})
+
+	households, err := s.ListMyHouseholds(context.Background(), id)
+
+	assert.NoError(t, err)
+	assert.Empty(t, households)
 }

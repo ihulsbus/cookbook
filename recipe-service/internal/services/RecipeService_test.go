@@ -1100,3 +1100,28 @@ func (RecipeRepositoryMock) Restore(recipe m.Recipe, cutoff time.Time, buildOutb
 func (RecipeRepositoryMock) PurgeExpired(cutoff time.Time, limit int, buildOutbox func(m.Recipe) (rmq.OutboxEvent, error)) (int, error) {
 	return 0, nil
 }
+
+func TestRecipeFindSingle_Permissions(t *testing.T) {
+	s := NewRecipeService(&RecipeRepositoryMock{}, &LoggerMock{})
+	requesterID := uuid.New()
+	defer func() { shareTargetShares = nil }()
+
+	for name, tc := range map[string]struct {
+		requester  uuid.UUID
+		permission m.SharePermission
+		want       m.RecipePermissions
+	}{
+		"owner":       {shareOwnerID, m.SharePermissionRead, m.RecipePermissions{CanEdit: true, CanDelete: true, CanShare: true}},
+		"write share": {requesterID, m.SharePermissionWrite, m.RecipePermissions{CanEdit: true}},
+		"read share":  {requesterID, m.SharePermissionRead, m.RecipePermissions{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			shareTargetShares = []m.RecipeShare{{TargetType: m.ShareTargetUser, TargetID: requesterID.String(), Permission: tc.permission}}
+
+			got, err := s.FindSingle(m.RecipeDTO{ID: shareTargetRecipe.ID}, tc.requester, nil)
+
+			assert.NoError(t, err)
+			assert.Equal(t, &tc.want, got.Permissions)
+		})
+	}
+}

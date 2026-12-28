@@ -90,12 +90,12 @@ func TestRecipeFindAll_OK(t *testing.T) {
 	pagination := models.NormalizePagination(1, 25)
 	requesterID := recipe.OwnerID
 
-	mock.ExpectQuery(regexp.QuoteMeta(`SELECT count(*) FROM "recipes" WHERE (owner_id = $1 OR visibility = $2) AND "recipes"."deleted_at" IS NULL`)).
-		WithArgs(requesterID, models.VisibilityPublic).
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT count(*) FROM "recipes" WHERE (owner_id = $1 OR visibility = $2 OR id IN (SELECT recipe_id FROM recipe_shares WHERE target_type = 'user' AND target_id = $3)) AND "recipes"."deleted_at" IS NULL`)).
+		WithArgs(requesterID, models.VisibilityPublic, requesterID.String()).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 
-	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "recipes" WHERE (owner_id = $1 OR visibility = $2) AND "recipes"."deleted_at" IS NULL LIMIT $3`)).
-		WithArgs(requesterID, models.VisibilityPublic, 25).
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "recipes" WHERE (owner_id = $1 OR visibility = $2 OR id IN (SELECT recipe_id FROM recipe_shares WHERE target_type = 'user' AND target_id = $3)) AND "recipes"."deleted_at" IS NULL LIMIT $4`)).
+		WithArgs(requesterID, models.VisibilityPublic, requesterID.String(), 25).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "description", "serving_count", "owner_id", "visibility"}).
 			AddRow(
 				recipe.ID,
@@ -122,8 +122,8 @@ func TestRecipeFindAll_Err(t *testing.T) {
 	pagination := models.NormalizePagination(1, 25)
 	requesterID := recipe.OwnerID
 
-	mock.ExpectQuery(regexp.QuoteMeta(`SELECT count(*) FROM "recipes" WHERE (owner_id = $1 OR visibility = $2) AND "recipes"."deleted_at" IS NULL`)).
-		WithArgs(requesterID, models.VisibilityPublic).
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT count(*) FROM "recipes" WHERE (owner_id = $1 OR visibility = $2 OR id IN (SELECT recipe_id FROM recipe_shares WHERE target_type = 'user' AND target_id = $3)) AND "recipes"."deleted_at" IS NULL`)).
+		WithArgs(requesterID, models.VisibilityPublic, requesterID.String()).
 		WillReturnError(errors.New("error"))
 
 	data, total, err := r.FindAll(pagination, requesterID, nil, models.ScopeAll, models.RecipeFilter{}, "", "")
@@ -139,12 +139,12 @@ func TestRecipeFindAll_Empty(t *testing.T) {
 	pagination := models.NormalizePagination(1, 25)
 	requesterID := recipe.OwnerID
 
-	mock.ExpectQuery(regexp.QuoteMeta(`SELECT count(*) FROM "recipes" WHERE (owner_id = $1 OR visibility = $2) AND "recipes"."deleted_at" IS NULL`)).
-		WithArgs(requesterID, models.VisibilityPublic).
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT count(*) FROM "recipes" WHERE (owner_id = $1 OR visibility = $2 OR id IN (SELECT recipe_id FROM recipe_shares WHERE target_type = 'user' AND target_id = $3)) AND "recipes"."deleted_at" IS NULL`)).
+		WithArgs(requesterID, models.VisibilityPublic, requesterID.String()).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
 
-	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "recipes" WHERE (owner_id = $1 OR visibility = $2) AND "recipes"."deleted_at" IS NULL LIMIT $3`)).
-		WithArgs(requesterID, models.VisibilityPublic, 25).
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "recipes" WHERE (owner_id = $1 OR visibility = $2 OR id IN (SELECT recipe_id FROM recipe_shares WHERE target_type = 'user' AND target_id = $3)) AND "recipes"."deleted_at" IS NULL LIMIT $4`)).
+		WithArgs(requesterID, models.VisibilityPublic, requesterID.String(), 25).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "description", "serving_count", "owner_id", "visibility"}))
 
 	data, total, err := r.FindAll(pagination, requesterID, nil, models.ScopeAll, models.RecipeFilter{}, "", "")
@@ -163,12 +163,12 @@ func TestRecipeFindAll_SortCreatedAtDesc(t *testing.T) {
 	pagination := models.NormalizePagination(1, 25)
 	requesterID := recipe.OwnerID
 
-	mock.ExpectQuery(regexp.QuoteMeta(`SELECT count(*) FROM "recipes" WHERE (owner_id = $1 OR visibility = $2) AND "recipes"."deleted_at" IS NULL`)).
-		WithArgs(requesterID, models.VisibilityPublic).
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT count(*) FROM "recipes" WHERE (owner_id = $1 OR visibility = $2 OR id IN (SELECT recipe_id FROM recipe_shares WHERE target_type = 'user' AND target_id = $3)) AND "recipes"."deleted_at" IS NULL`)).
+		WithArgs(requesterID, models.VisibilityPublic, requesterID.String()).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 
-	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "recipes" WHERE (owner_id = $1 OR visibility = $2) AND "recipes"."deleted_at" IS NULL ORDER BY created_at desc LIMIT $3`)).
-		WithArgs(requesterID, models.VisibilityPublic, 25).
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "recipes" WHERE (owner_id = $1 OR visibility = $2 OR id IN (SELECT recipe_id FROM recipe_shares WHERE target_type = 'user' AND target_id = $3)) AND "recipes"."deleted_at" IS NULL ORDER BY created_at desc LIMIT $4`)).
+		WithArgs(requesterID, models.VisibilityPublic, requesterID.String(), 25).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "description", "serving_count", "owner_id", "visibility"}).
 			AddRow(
 				recipe.ID,
