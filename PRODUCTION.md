@@ -178,6 +178,23 @@ docker compose pull && docker compose up -d
 `COOKBOOK_VERSION=master` and `FRONTEND_VERSION=master` follow the master branch
 of their repository, so this installs whatever was merged last.
 
+The services update their own databases when they start, so there is nothing to
+run by hand. Make a backup first if you want to be able to go back:
+an older version may not understand the updated data.
+
+```bash
+docker exec <postgres> pg_dumpall -U <admin> > backup.sql
+```
+
+Backups of the ingredient database made before the names of ingredients were
+compared with `public.unaccent` stop with "function unaccent(unknown, text)
+does not exist" when they are restored. The data in them is complete. Correct
+the backup first:
+
+```bash
+sed "s/SELECT unaccent('unaccent', /SELECT public.unaccent('public.unaccent', /" backup.sql > backup-fixed.sql
+```
+
 ## Afterwards
 
 - MinIO's console and RabbitMQ's management page only listen on the server

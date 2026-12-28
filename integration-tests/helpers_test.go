@@ -107,7 +107,7 @@ func newAmounts(t *testing.T, caller user) []m.AmountDTO {
 	units := decode[m.PaginatedResponse[m.UnitDTO]](t, send(t, caller, http.MethodGet, env.ingredient, "/api/v2/unit", nil), http.StatusOK)
 	require.NotEmpty(t, units.Data)
 
-	return []m.AmountDTO{{IngredientID: ingredient.ID, UnitID: units.Data[0].ID, Quantity: decimal.RequireFromString("1.5")}}
+	return []m.AmountDTO{{IngredientID: ingredient.ID, UnitID: uuid.NullUUID{UUID: units.Data[0].ID, Valid: true}, Quantity: decimal.RequireFromString("1.5")}}
 }
 
 // newMetadata returns valid metadata for recipeID, using seeded catalog rows.

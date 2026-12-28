@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	amqp "github.com/rabbitmq/amqp091-go"
 	"github.com/testcontainers/testcontainers-go"
@@ -34,6 +35,7 @@ const (
 type environment struct {
 	dir        string
 	containers []testcontainers.Container
+	postgres   testcontainers.Container
 	issuer     *issuer
 
 	recipe, ingredient, instruction, metadata *service
@@ -86,12 +88,17 @@ func startEnvironment(ctx context.Context) (*environment, error) {
 	group.Go(func() error { return buildServices(groupCtx, e.dir) })
 	err = group.Wait()
 	e.containers = []testcontainers.Container{postgres, rabbit}
+	e.postgres = postgres
 	if err != nil {
 		return e, err
 	}
 
 	if e.broker, err = amqp.Dial(fmt.Sprintf("amqp://%s:%s@%s", rabbitUser, rabbitPassword, rabbitAddr)); err != nil {
 		return e, fmt.Errorf("connect to rabbitmq: %w", err)
+	}
+
+	if err = createOldAmounts(ctx, postgresAddr); err != nil {
+		return e, fmt.Errorf("create old amounts table: %w", err)
 	}
 
 	stack := stackConfig{issuerURL: e.issuer.url(), postgresAddr: postgresAddr, rabbitAddr: rabbitAddr}
@@ -200,6 +207,28 @@ func connectDatabase(ctx context.Context, addr, name string) (*pgxpool.Pool, err
 
 // databasePassword is the throwaway password init-db.sh gives each user.
 func databasePassword(name string) string { return name + "_pass" }
+
+// oldAmount is stored before ingredient-service starts for the first time, in
+// a table from before recipes had sections.
+var oldAmount = struct{ recipeID, ingredientID uuid.UUID }{uuid.New(), uuid.New()}
+
+func createOldAmounts(ctx context.Context, postgresAddr string) error {
+	db, err := connectDatabase(ctx, postgresAddr, "ingredient")
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	if _, err = db.Exec(ctx, `
+		CREATE TABLE amounts (
+			recipe_id text, ingredient_id text, quantity numeric(12,4) NOT NULL,
+			unit_id uuid, note text, position bigint, optional boolean,
+			PRIMARY KEY (recipe_id, ingredient_id)
+		)`); err != nil {
+		return err
+	}
+	_, err = db.Exec(ctx, `INSERT INTO amounts VALUES ($1, $2, 1.5, NULL, 'ripe', 3, true)`, oldAmount.recipeID.String(), oldAmount.ingredientID.String())
+	return err
+}
 
 func freePort() (int, error) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")

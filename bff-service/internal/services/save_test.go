@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -11,10 +12,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func someID() uuid.NullUUID { return uuid.NullUUID{UUID: uuid.New(), Valid: true} }
+
 func validInput() RecipeInput {
 	return RecipeInput{
 		Name: "bread", Description: "simple", ServingCount: 2,
-		Ingredients:  []IngredientLine{{IngredientID: uuid.New(), UnitID: uuid.New(), Quantity: decimal.NewFromInt(500), Position: 1, Note: "sifted"}},
+		Ingredients:  []IngredientLine{{IngredientID: uuid.New(), UnitID: someID(), Quantity: decimal.NewFromInt(500), Position: 1, Note: "sifted"}},
 		Instructions: []InstructionStep{{ID: uuid.New(), Sequence: 1, Description: "knead"}},
 		Metadata: &m.RecipeMetadataDTO{
 			CuisineType: m.CuisineTypeDTO{ID: uuid.New()}, DifficultyLevel: m.DifficultyLevelDTO{ID: uuid.New()},
@@ -187,6 +190,26 @@ func TestUpdate_ReportsEveryPart(t *testing.T) {
 	assert.Empty(t, got.Error)
 }
 
+func TestUpdate_SectionsAndNoAmount(t *testing.T) {
+	t.Parallel()
+	b := saveBackend(nil)
+	butter := uuid.New()
+	lines := []IngredientLine{
+		{IngredientID: butter, UnitID: someID(), Quantity: decimal.NewFromInt(50)},
+		{IngredientID: butter, UnitID: someID(), Quantity: decimal.NewFromInt(100), Section: " For the topping "},
+		{IngredientID: uuid.New(), Section: strings.Repeat("é", maxSectionLength)},
+	}
+
+	_, err := b.saver().Update(context.Background(), b.recipe.ID, RecipeInput{Ingredients: lines})
+
+	require.NoError(t, err)
+	require.Len(t, b.savedAmounts, 3)
+	assert.Empty(t, b.savedAmounts[0].Section)
+	assert.Equal(t, "For the topping", b.savedAmounts[1].Section)
+	assert.False(t, b.savedAmounts[2].UnitID.Valid)
+	assert.True(t, b.savedAmounts[2].Quantity.IsZero())
+}
+
 // Absent means "leave alone", an empty list means "clear".
 func TestUpdate_AbsentVersusEmpty(t *testing.T) {
 	t.Parallel()
@@ -205,20 +228,25 @@ func TestValidation(t *testing.T) {
 	t.Parallel()
 
 	tests := map[string]func(*RecipeInput){
-		"name is required":                                     func(r *RecipeInput) { r.Name = "" },
-		"description is required":                              func(r *RecipeInput) { r.Description = "" },
-		"serving_count is required":                            func(r *RecipeInput) { r.ServingCount = 0 },
-		"serving_count must not be negative":                   func(r *RecipeInput) { r.ServingCount = -1 },
-		"visibility is invalid":                                func(r *RecipeInput) { r.Visibility = "everyone" },
-		"ingredients[0]: ingredient_id is required":            func(r *RecipeInput) { r.Ingredients[0].IngredientID = uuid.Nil },
-		"ingredients[0]: unit_id is required":                  func(r *RecipeInput) { r.Ingredients[0].UnitID = uuid.Nil },
-		"ingredients[0]: quantity must not be negative":        func(r *RecipeInput) { r.Ingredients[0].Quantity = decimal.NewFromInt(-1) },
-		"ingredients[1]: ingredient_id is used more than once": func(r *RecipeInput) { r.Ingredients = append(r.Ingredients, r.Ingredients[0]) },
-		"instructions[0]: description is required":             func(r *RecipeInput) { r.Instructions[0].Description = "" },
-		"metadata: cuisine_type.id is required":                func(r *RecipeInput) { r.Metadata.CuisineType.ID = uuid.Nil },
-		"metadata: difficulty_level.id is required":            func(r *RecipeInput) { r.Metadata.DifficultyLevel.ID = uuid.Nil },
-		"metadata: categories[0].id is required":               func(r *RecipeInput) { r.Metadata.Categories = []m.CategoryDTO{{Name: "new"}} },
-		"metadata: tags[0].id is required":                     func(r *RecipeInput) { r.Metadata.Tags = []m.TagDTO{{Name: "new"}} },
+		"name is required":                                               func(r *RecipeInput) { r.Name = "" },
+		"description is required":                                        func(r *RecipeInput) { r.Description = "" },
+		"serving_count is required":                                      func(r *RecipeInput) { r.ServingCount = 0 },
+		"serving_count must not be negative":                             func(r *RecipeInput) { r.ServingCount = -1 },
+		"visibility is invalid":                                          func(r *RecipeInput) { r.Visibility = "everyone" },
+		"ingredients[0]: ingredient_id is required":                      func(r *RecipeInput) { r.Ingredients[0].IngredientID = uuid.Nil },
+		"ingredients[0]: unit_id is required":                            func(r *RecipeInput) { r.Ingredients[0].UnitID = uuid.NullUUID{} },
+		"ingredients[0]: section must not be longer than 100 characters": func(r *RecipeInput) { r.Ingredients[0].Section = strings.Repeat("é", 101) },
+		"ingredients[0]: quantity must not be negative":                  func(r *RecipeInput) { r.Ingredients[0].Quantity = decimal.NewFromInt(-1) },
+		"ingredients[1]: ingredient_id is used more than once in the same section": func(r *RecipeInput) {
+			again := r.Ingredients[0]
+			again.Section = " "
+			r.Ingredients = append(r.Ingredients, again)
+		},
+		"instructions[0]: description is required":  func(r *RecipeInput) { r.Instructions[0].Description = "" },
+		"metadata: cuisine_type.id is required":     func(r *RecipeInput) { r.Metadata.CuisineType.ID = uuid.Nil },
+		"metadata: difficulty_level.id is required": func(r *RecipeInput) { r.Metadata.DifficultyLevel.ID = uuid.Nil },
+		"metadata: categories[0].id is required":    func(r *RecipeInput) { r.Metadata.Categories = []m.CategoryDTO{{Name: "new"}} },
+		"metadata: tags[0].id is required":          func(r *RecipeInput) { r.Metadata.Tags = []m.TagDTO{{Name: "new"}} },
 	}
 
 	for want, breakIt := range tests {

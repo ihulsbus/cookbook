@@ -13,13 +13,13 @@ import (
 )
 
 func fullBackend() *backend {
-	recipe, flour, salt, gram := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	recipe, flour, salt, gram := uuid.New(), uuid.New(), uuid.New(), someID()
 	return &backend{
 		recipe: m.RecipeDTO{ID: recipe, Name: "bread", OwnerID: uuid.New(), ServingCount: 2, Permissions: &m.RecipePermissions{CanEdit: true}},
 		// Deliberately out of order.
-		amounts:      []m.AmountDTO{{IngredientID: salt, UnitID: gram, Position: 2}, {IngredientID: flour, UnitID: gram, Position: 1}},
+		amounts:      []m.AmountDTO{{IngredientID: salt, UnitID: gram, Position: 2, Section: "To finish"}, {IngredientID: flour, UnitID: gram, Position: 1}},
 		ingredients:  []m.IngredientDTO{{ID: flour, Name: "flour"}, {ID: salt, Name: "salt"}},
-		units:        []m.UnitDTO{{ID: gram, FullName: "gram", ShortName: "g"}},
+		units:        []m.UnitDTO{{ID: gram.UUID, FullName: "gram", ShortName: "g"}},
 		instructions: []m.InstructionDTO{{Sequence: 2, Description: "bake"}, {Sequence: 1, Description: "knead"}},
 		metadata:     []m.RecipeMetadataDTO{{RecipeID: recipe, PreparationTime: 30}},
 		images:       []m.ImageDataDTO{{EntityID: recipe, URL: "https://img"}},
@@ -46,7 +46,9 @@ func TestRecipe_Complete(t *testing.T) {
 	require.Len(t, got.Ingredients, 2)
 	assert.Equal(t, "flour", got.Ingredients[0].Name)
 	assert.Equal(t, "g", got.Ingredients[0].UnitShortName)
+	assert.Empty(t, got.Ingredients[0].Section)
 	assert.Equal(t, "gram", got.Ingredients[1].UnitName)
+	assert.Equal(t, "To finish", got.Ingredients[1].Section)
 	assert.Equal(t, "knead", got.Instructions[0].Description)
 	assert.Equal(t, 30, got.Metadata.PreparationTime)
 	assert.Equal(t, "https://img", got.Images[0].URL)
@@ -99,6 +101,21 @@ func TestRecipe_PartialFailure(t *testing.T) {
 			assert.Len(t, got.Ingredients, 2)
 		})
 	}
+}
+
+func TestRecipe_IngredientWithoutAmount(t *testing.T) {
+	t.Parallel()
+	b := fullBackend()
+	b.amounts = []m.AmountDTO{{IngredientID: b.ingredients[0].ID}}
+	b.units = []m.UnitDTO{}
+
+	got, err := b.reader().Recipe(context.Background(), b.recipe.ID)
+	require.NoError(t, err)
+	body, err := json.Marshal(got.Ingredients)
+
+	require.NoError(t, err)
+	assert.JSONEq(t, `[{"ingredient_id":"`+b.ingredients[0].ID.String()+`","name":"flour","quantity":"0","position":0,"optional":false}]`, string(body))
+	assert.Empty(t, got.Warnings)
 }
 
 func TestRecipe_EmptyListsAreNotNull(t *testing.T) {

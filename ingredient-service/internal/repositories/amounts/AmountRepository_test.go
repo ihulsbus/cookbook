@@ -23,7 +23,8 @@ var (
 		RecipeID:     uuid.New(),
 		IngredientID: uuid.New(),
 		Quantity:     decimal.RequireFromString("0.0025"),
-		UnitID:       uuid.New(),
+		Section:      "For the topping",
+		UnitID:       uuid.NullUUID{UUID: uuid.New(), Valid: true},
 		Note:         "finely chopped",
 		Position:     1,
 		Optional:     true,
@@ -77,10 +78,11 @@ func TestAmountFind_OK(t *testing.T) {
 	r := NewAmountRepository(db)
 
 	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "amounts" WHERE recipe_id = $1`)).
-		WillReturnRows(sqlmock.NewRows([]string{"recipe_id", "ingredient_id", "quantity", "unit_id", "note", "position", "optional"}).
+		WillReturnRows(sqlmock.NewRows([]string{"recipe_id", "ingredient_id", "section", "quantity", "unit_id", "note", "position", "optional"}).
 			AddRow(
 				amount.RecipeID,
 				amount.IngredientID,
+				amount.Section,
 				amount.Quantity,
 				amount.UnitID,
 				amount.Note,
@@ -129,10 +131,11 @@ func TestAmountCreate_OK(t *testing.T) {
 	r := NewAmountRepository(db)
 
 	mock.ExpectBegin()
-	mock.ExpectExec(regexp.QuoteMeta(`INSERT INTO "amounts" ("recipe_id","ingredient_id","quantity","unit_id","note","position","optional") VALUES ($1,$2,$3,$4,$5,$6,$7)`)).
+	mock.ExpectExec(regexp.QuoteMeta(`INSERT INTO "amounts" ("recipe_id","ingredient_id","section","quantity","unit_id","note","position","optional") VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`)).
 		WithArgs(
 			amount.RecipeID,
 			amount.IngredientID,
+			amount.Section,
 			amount.Quantity,
 			amount.UnitID,
 			amount.Note,
@@ -154,10 +157,11 @@ func TestAmountCreate_Err(t *testing.T) {
 	r := NewAmountRepository(db)
 
 	mock.ExpectBegin()
-	mock.ExpectExec(regexp.QuoteMeta(`INSERT INTO "amounts" ("recipe_id","ingredient_id","quantity","unit_id","note","position","optional") VALUES ($1,$2,$3,$4,$5,$6,$7)`)).
+	mock.ExpectExec(regexp.QuoteMeta(`INSERT INTO "amounts" ("recipe_id","ingredient_id","section","quantity","unit_id","note","position","optional") VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`)).
 		WithArgs(
 			amount.RecipeID,
 			amount.IngredientID,
+			amount.Section,
 			amount.Quantity,
 			amount.UnitID,
 			amount.Note,
@@ -180,12 +184,13 @@ func TestAmountDelete_OK(t *testing.T) {
 	r := NewAmountRepository(db)
 
 	mock.ExpectBegin()
-	mock.ExpectExec(regexp.QuoteMeta(`DELETE FROM "amounts" WHERE (recipe_id = $1 AND ingredient_id = $2) AND ("amounts"."recipe_id","amounts"."ingredient_id") IN (($3,$4))`)).
+	mock.ExpectExec(regexp.QuoteMeta(`DELETE FROM "amounts" WHERE (recipe_id = $1 AND ingredient_id = $2) AND ("amounts"."recipe_id","amounts"."ingredient_id","amounts"."section") IN (($3,$4,$5))`)).
 		WithArgs(
 			amount.RecipeID,
 			amount.IngredientID,
 			amount.RecipeID,
 			amount.IngredientID,
+			amount.Section,
 		).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 	mock.ExpectCommit()
@@ -200,12 +205,13 @@ func TestAmountDelete_Err(t *testing.T) {
 	r := NewAmountRepository(db)
 
 	mock.ExpectBegin()
-	mock.ExpectExec(regexp.QuoteMeta(`DELETE FROM "amounts" WHERE (recipe_id = $1 AND ingredient_id = $2) AND ("amounts"."recipe_id","amounts"."ingredient_id") IN (($3,$4))`)).
+	mock.ExpectExec(regexp.QuoteMeta(`DELETE FROM "amounts" WHERE (recipe_id = $1 AND ingredient_id = $2) AND ("amounts"."recipe_id","amounts"."ingredient_id","amounts"."section") IN (($3,$4,$5))`)).
 		WithArgs(
 			amount.RecipeID,
 			amount.IngredientID,
 			amount.RecipeID,
 			amount.IngredientID,
+			amount.Section,
 		).
 		WillReturnError(errors.New("error"))
 	mock.ExpectRollback()
@@ -270,7 +276,7 @@ func TestAmountReplace(t *testing.T) {
 		mock.ExpectExec(regexp.QuoteMeta(`INSERT INTO "amounts"`)).WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectCommit()
 
-		assert.NoError(t, NewAmountRepository(db).Replace(recipeID, []m.Amount{{RecipeID: recipeID, IngredientID: uuid.New(), UnitID: uuid.New()}}))
+		assert.NoError(t, NewAmountRepository(db).Replace(recipeID, []m.Amount{{RecipeID: recipeID, IngredientID: uuid.New()}}))
 		assert.NoError(t, mock.ExpectationsWereMet())
 	})
 
@@ -293,4 +299,23 @@ func TestAmountReplace(t *testing.T) {
 		assert.EqualError(t, NewAmountRepository(db).Replace(recipeID, nil), "boom")
 		assert.NoError(t, mock.ExpectationsWereMet())
 	})
+}
+
+// What the statement does is tested against a real database in
+// integration-tests.
+func TestMigrateSections(t *testing.T) {
+	for name, dbErr := range map[string]error{"succeeds": nil, "reports a failure": errors.New("boom")} {
+		t.Run(name, func(t *testing.T) {
+			db, mock := newMockDatabase(t)
+			exec := mock.ExpectExec(regexp.QuoteMeta(`ADD PRIMARY KEY (recipe_id, ingredient_id, section)`))
+			if dbErr != nil {
+				exec.WillReturnError(dbErr)
+			} else {
+				exec.WillReturnResult(sqlmock.NewResult(0, 0))
+			}
+
+			assert.Equal(t, dbErr, MigrateSections(db))
+			assert.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
 }

@@ -2,8 +2,10 @@ package services
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	hh "github.com/ihulsbus/cookbook/shared/http"
@@ -239,20 +241,27 @@ func (r RecipeInput) validate() error {
 		return invalid("visibility is invalid")
 	}
 
-	seen := make(map[uuid.UUID]struct{}, len(r.Ingredients))
+	type use struct {
+		ingredientID uuid.UUID
+		section      string
+	}
+	seen := make(map[use]struct{}, len(r.Ingredients))
 	for i, line := range r.Ingredients {
 		switch {
 		case line.IngredientID == uuid.Nil:
 			return invalid("ingredients[%d]: ingredient_id is required", i)
-		case line.UnitID == uuid.Nil:
+		case line.UnitID.UUID == uuid.Nil && (line.UnitID.Valid || !line.Quantity.IsZero()):
 			return invalid("ingredients[%d]: unit_id is required", i)
 		case line.Quantity.IsNegative():
 			return invalid("ingredients[%d]: quantity must not be negative", i)
+		case utf8.RuneCountInString(line.Section) > maxSectionLength:
+			return invalid("ingredients[%d]: section must not be longer than %d characters", i, maxSectionLength)
 		}
-		if _, duplicate := seen[line.IngredientID]; duplicate {
-			return invalid("ingredients[%d]: ingredient_id is used more than once", i)
+		key := use{line.IngredientID, strings.TrimSpace(line.Section)}
+		if _, duplicate := seen[key]; duplicate {
+			return invalid("ingredients[%d]: ingredient_id is used more than once in the same section", i)
 		}
-		seen[line.IngredientID] = struct{}{}
+		seen[key] = struct{}{}
 	}
 
 	for i, step := range r.Instructions {
@@ -297,6 +306,7 @@ func amountDTOs(lines []IngredientLine) []m.AmountDTO {
 	for i, line := range lines {
 		amounts[i] = m.AmountDTO{
 			IngredientID: line.IngredientID,
+			Section:      strings.TrimSpace(line.Section),
 			Quantity:     line.Quantity,
 			UnitID:       line.UnitID,
 			Note:         line.Note,
