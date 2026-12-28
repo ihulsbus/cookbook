@@ -1,0 +1,107 @@
+version: 1
+metadata:
+  name: gourmedy-recovery-flow
+  labels:
+    # Imported by hand, see PRODUCTION.md. Authentik does not apply it by itself,
+    # so it never undoes changes made in the admin interface.
+    blueprints.goauthentik.io/instantiate: "false"
+
+# "Forgot password?" for Gourmedy, and the recovery links an administrator can
+# make for someone. Based on Authentik's example, with two differences: it asks
+# for the second factor of people who have one, and it does not reactivate
+# accounts that were deactivated.
+
+entries:
+  - model: authentik_flows.flow
+    id: flow
+    identifiers:
+      slug: gourmedy-recovery
+    attrs:
+      name: Gourmedy password recovery
+      title: Reset your password
+      designation: recovery
+      authentication: require_unauthenticated
+      denied_action: message_continue
+      layout: stacked
+      # Empty: the background of the brand.
+      background: ""
+
+  - model: authentik_stages_identification.identificationstage
+    id: identification
+    identifiers:
+      name: gourmedy-recovery-identification
+    attrs:
+      user_fields:
+        - email
+        - username
+      # Does not reveal whether an account exists.
+      pretend_user_exists: true
+
+  - model: authentik_stages_email.emailstage
+    id: email
+    identifiers:
+      name: gourmedy-recovery-email
+    attrs:
+      # The mail server from the AUTHENTIK_EMAIL__* settings.
+      use_global_settings: true
+      subject: Reset your Gourmedy password
+      template: email/password_reset.html
+      token_expiry: minutes=30
+      activate_user_on_success: false
+
+  - model: authentik_policies_expression.expressionpolicy
+    id: not-from-link
+    identifiers:
+      name: gourmedy-recovery-not-from-link
+    attrs:
+      expression: |
+        # A recovery link already says who it is for.
+        return "is_restored" not in request.context
+
+  - model: authentik_flows.flowstagebinding
+    id: identification-binding
+    identifiers:
+      order: 10
+      target: !KeyOf flow
+      stage: !KeyOf identification
+    attrs:
+      re_evaluate_policies: true
+
+  - model: authentik_policies.policybinding
+    identifiers:
+      order: 10
+      target: !KeyOf identification-binding
+      policy: !KeyOf not-from-link
+
+  # Sends the link. Lets people through who arrive with one.
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      order: 20
+      target: !KeyOf flow
+      stage: !KeyOf email
+
+  # The second factor, for people who have set one up.
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      order: 30
+      target: !KeyOf flow
+      stage: !Find [authentik_stages_authenticator_validate.authenticatorvalidatestage, [name, default-authentication-mfa-validation]]
+
+  # The new password, with the same rules as when changing it.
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      order: 40
+      target: !KeyOf flow
+      stage: !Find [authentik_stages_prompt.promptstage, [name, default-password-change-prompt]]
+
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      order: 50
+      target: !KeyOf flow
+      stage: !Find [authentik_stages_user_write.userwritestage, [name, default-password-change-write]]
+
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      order: 100
+      target: !KeyOf flow
+      stage: !Find [authentik_stages_user_login.userloginstage, [name, default-authentication-login]]

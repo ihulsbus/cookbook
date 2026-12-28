@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	log "github.com/sirupsen/logrus"
+	logtest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
 
 	"user-service/internal/authentik"
@@ -406,4 +407,129 @@ func TestListMyHouseholds_SkipsDeletedGroup(t *testing.T) {
 
 	assert.NoError(t, err)
 	assert.Empty(t, households)
+}
+
+// failingAuthentik answers one kind of call as if the token expired.
+type failingAuthentik struct {
+	*fakeAuthentik
+	call string
+}
+
+func (f failingAuthentik) check(call string) error {
+	if call == f.call {
+		return errors.New(`authentik: unexpected status 403: {"detail":"Token invalid/expired"}`)
+	}
+	return nil
+}
+
+func (f failingAuthentik) FindUserByUUID(ctx context.Context, id string) (authentik.User, error) {
+	if err := f.check("FindUserByUUID"); err != nil {
+		return authentik.User{}, err
+	}
+	return f.fakeAuthentik.FindUserByUUID(ctx, id)
+}
+
+func (f failingAuthentik) FindUserExact(ctx context.Context, query string) (authentik.User, error) {
+	if err := f.check("FindUserExact"); err != nil {
+		return authentik.User{}, err
+	}
+	return f.fakeAuthentik.FindUserExact(ctx, query)
+}
+
+func (f failingAuthentik) GetUserByPK(ctx context.Context, pk int) (authentik.User, error) {
+	if err := f.check("GetUserByPK"); err != nil {
+		return authentik.User{}, err
+	}
+	return f.fakeAuthentik.GetUserByPK(ctx, pk)
+}
+
+func (f failingAuthentik) FindGroupByName(ctx context.Context, name, parentPK string) (authentik.Group, error) {
+	if err := f.check("FindGroupByName"); err != nil {
+		return authentik.Group{}, err
+	}
+	return f.fakeAuthentik.FindGroupByName(ctx, name, parentPK)
+}
+
+func (f failingAuthentik) GetGroup(ctx context.Context, pk string) (authentik.Group, error) {
+	if err := f.check("GetGroup"); err != nil {
+		return authentik.Group{}, err
+	}
+	return f.fakeAuthentik.GetGroup(ctx, pk)
+}
+
+func (f failingAuthentik) UpdateGroupUsers(ctx context.Context, pk string, userPKs []int) error {
+	if err := f.check("UpdateGroupUsers"); err != nil {
+		return err
+	}
+	return f.fakeAuthentik.UpdateGroupUsers(ctx, pk, userPKs)
+}
+
+func (f failingAuthentik) CreateGroup(ctx context.Context, g authentik.Group) (authentik.Group, error) {
+	if err := f.check("CreateGroup"); err != nil {
+		return authentik.Group{}, err
+	}
+	return f.fakeAuthentik.CreateGroup(ctx, g)
+}
+
+func (f failingAuthentik) DeleteGroup(ctx context.Context, pk string) error {
+	if err := f.check("DeleteGroup"); err != nil {
+		return err
+	}
+	return f.fakeAuthentik.DeleteGroup(ctx, pk)
+}
+
+// People only get to see "internal server error", so the log has to say why.
+func TestAuthentikFailuresAreLogged(t *testing.T) {
+	ctx := context.Background()
+	alice := authentik.User{PK: 1, UUID: uuid.NewString(), Username: "alice"}
+	bob := authentik.User{PK: 2, UUID: uuid.NewString(), Username: "bob"}
+	carol := authentik.User{PK: 3, UUID: uuid.NewString(), Username: "carol"}
+	aliceID, bobID := uuid.MustParse(alice.UUID), uuid.MustParse(bob.UUID)
+
+	search := func(s *UserService, _ string) error { _, err := s.SearchUser(ctx, "bob"); return err }
+	name := func(s *UserService, _ string) error { _, err := s.GetDisplayName(ctx, bobID); return err }
+	list := func(s *UserService, _ string) error { _, err := s.ListMyHouseholds(ctx, aliceID); return err }
+	create := func(s *UserService, _ string) error { _, err := s.CreateHousehold(ctx, aliceID, "New"); return err }
+	add := func(s *UserService, id string) error { _, err := s.AddMember(ctx, id, aliceID, "carol"); return err }
+	remove := func(s *UserService, id string) error { return s.RemoveMember(ctx, id, aliceID, bobID) }
+	leave := func(s *UserService, id string) error { return s.LeaveHousehold(ctx, id, bobID) }
+	del := func(s *UserService, id string) error { return s.DeleteHousehold(ctx, id, aliceID) }
+
+	for _, tt := range []struct {
+		action string
+		do     func(*UserService, string) error
+		fails  []string
+	}{
+		{"search", search, []string{"FindUserExact"}},
+		{"name", name, []string{"FindUserByUUID"}},
+		{"list", list, []string{"FindUserByUUID", "GetGroup", "GetUserByPK"}},
+		{"create", create, []string{"FindUserByUUID", "FindGroupByName", "CreateGroup", "GetUserByPK"}},
+		{"add", add, []string{"GetGroup", "FindUserExact", "UpdateGroupUsers", "GetUserByPK"}},
+		{"remove", remove, []string{"FindUserByUUID", "UpdateGroupUsers"}},
+		{"leave", leave, []string{"FindUserByUUID", "UpdateGroupUsers"}},
+		{"delete", del, []string{"DeleteGroup"}},
+	} {
+		for _, call := range tt.fails {
+			t.Run(tt.action+"/"+call, func(t *testing.T) {
+				ak := newFakeAuthentik()
+				for _, u := range []authentik.User{alice, bob, carol} {
+					ak.addUser(u)
+				}
+				ak.groups["parent"] = authentik.Group{PK: "parent", Name: householdsParentGroupName}
+				ak.groups["home"] = authentik.Group{PK: "home", Name: "Home", Users: []int{1, 2},
+					Attributes: map[string]any{"cookbook_household": true, "owner": alice.UUID}}
+				member := alice
+				member.Groups = []string{"home"}
+				ak.addUser(member)
+				logger, hook := logtest.NewNullLogger()
+
+				err := tt.do(NewUserService(failingAuthentik{ak, call}, newFakeRepo(), logger), "home")
+
+				assert.EqualError(t, err, "internal server error")
+				if assert.Len(t, hook.AllEntries(), 1) {
+					assert.Contains(t, hook.LastEntry().Message, "Token invalid/expired")
+				}
+			})
+		}
+	}
 }

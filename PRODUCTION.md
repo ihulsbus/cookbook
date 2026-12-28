@@ -28,8 +28,50 @@ one file: the services' configuration is part of it, and passwords come from an
    else to `cookbook-user`.
 4. Create a service account for user-service, which looks up users and manages
    households. Give it access to users and groups (membership of
-   `authentik Admins` is the simple way), create an **API token** for it, and put
-   that in `.env` as `AUTHENTIK_API_TOKEN`.
+   `authentik Admins` is the simple way), create a token for it under
+   *Directory > Tokens and App passwords*, and put that in `.env` as
+   `AUTHENTIK_API_TOKEN`. Two settings matter:
+   - *Intent* has to be **API Token**. The app password that comes with a new
+     service account does not work.
+   - Turn **Expiring** off. By default a token stops working after one day.
+
+### The login page
+
+Without this, people log in on Authentik's own page.
+
+1. Under *Flows and Stages > Flows*, choose **Import** and pick
+   `authentik/blueprints/gourmedy-authentication-flow.yaml`. It adds the flow
+   `gourmedy-authentication`, which works like the default login but has its own
+   title.
+2. Under *System > Brands*, edit the brand of `auth.gourmedy.com` and choose
+   that flow as **Authentication flow**. The logo, icon and background are set
+   there too. For a logo per theme, upload `gourmedy-logo-light.svg` (the black
+   one, for light mode) and `gourmedy-logo-dark.svg` (the white one) under
+   *Customization > Files*, and enter `gourmedy-logo-%(theme)s.svg` as the logo.
+3. To leave out "Log in to continue to Cookbook Web.", add this to the brand's
+   **Custom CSS**:
+   ```css
+   :host(ak-stage-identification) ak-flow-card > form > p:first-child { display: none; }
+   ```
+
+4. For "Forgot password?" and recovery links, import
+   `authentik/blueprints/gourmedy-recovery-flow.yaml` the same way, and choose
+   `gourmedy-recovery` as **Recovery flow** in the brand. Links you make as an
+   administrator then work at once. "Forgot password?" shows up too, and that
+   needs a mail server: set these for both Authentik containers, the server and
+   the worker, and recreate them:
+   ```
+   AUTHENTIK_EMAIL__HOST=smtp.example.com
+   AUTHENTIK_EMAIL__PORT=587
+   AUTHENTIK_EMAIL__USERNAME=...
+   AUTHENTIK_EMAIL__PASSWORD=...
+   AUTHENTIK_EMAIL__USE_TLS=true
+   AUTHENTIK_EMAIL__FROM=gourmedy@example.com
+   ```
+   Then try it: `docker compose exec worker ak test_email you@example.com`,
+   with the name your compose file gives the worker.
+
+Stay logged in as an administrator, and try the login in a private window.
 
 ## Upgrading from the feature-V2-microservices images
 
@@ -91,6 +133,21 @@ docker compose logs --tail 20 recipe-service
 ```
 
 search-service has no endpoints yet, so it always answers 404.
+
+If the profile says "Your households could not be loaded.", user-service cannot
+use Authentik. Try its token in the folder of the compose file. Both lines have
+to start with 200; `Token invalid/expired` means that the token is wrong, has
+expired or is not an API token:
+
+```bash
+TOKEN="$(sed -n 's/^AUTHENTIK_API_TOKEN=//p' .env)"
+for path in users groups; do
+  curl -s -w '\n%{http_code} '"$path"'\n' -H "Authorization: Bearer $TOKEN" \
+    "https://auth.gourmedy.com/api/v3/core/$path/?page_size=1" | grep -oE '"detail":"[^"]*"|^[0-9]{3} [a-z]+$'
+done
+```
+
+After changing `.env`, run `docker compose up -d user-service`.
 
 The website itself has to answer 200:
 

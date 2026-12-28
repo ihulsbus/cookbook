@@ -54,6 +54,13 @@ func NewUserService(authentikClient AuthentikClient, repo UserRepository, logger
 	}
 }
 
+// internal logs why a call to Authentik failed, such as a rejected token, and
+// returns the error for the caller, who is not told the reason.
+func (s *UserService) internal(ctx context.Context, err error) error {
+	hh.LogWithRequestID(ctx, s.logger).Errorf("%v", err)
+	return errors.New("internal server error")
+}
+
 // cacheDisplayName best-effort upserts id's display name into the local
 // cache. Logged, not returned - a cache-write failure shouldn't fail the
 // read it's piggybacking on.
@@ -92,13 +99,12 @@ func (s *UserService) SearchUser(ctx context.Context, query string) (m.UserDTO, 
 		if errors.Is(err, authentik.ErrNotFound) {
 			return m.UserDTO{}, errors.New("user not found")
 		}
-		return m.UserDTO{}, errors.New("internal server error")
+		return m.UserDTO{}, s.internal(ctx, err)
 	}
 
 	dto, err := toUserDTO(au)
 	if err != nil {
-		hh.LogWithRequestID(ctx, s.logger).Errorf("%v", err)
-		return m.UserDTO{}, errors.New("internal server error")
+		return m.UserDTO{}, s.internal(ctx, err)
 	}
 
 	s.cacheDisplayName(ctx, dto.ID, dto.DisplayName)
@@ -117,13 +123,12 @@ func (s *UserService) GetDisplayName(ctx context.Context, id uuid.UUID) (m.UserD
 		if errors.Is(err, authentik.ErrNotFound) {
 			return m.UserDTO{}, errors.New("user not found")
 		}
-		return m.UserDTO{}, errors.New("internal server error")
+		return m.UserDTO{}, s.internal(ctx, err)
 	}
 
 	dto, err := toUserDTO(au)
 	if err != nil {
-		hh.LogWithRequestID(ctx, s.logger).Errorf("%v", err)
-		return m.UserDTO{}, errors.New("internal server error")
+		return m.UserDTO{}, s.internal(ctx, err)
 	}
 
 	s.cacheDisplayName(ctx, dto.ID, dto.DisplayName)
@@ -194,7 +199,7 @@ func (s *UserService) ListMyHouseholds(ctx context.Context, userID uuid.UUID) ([
 		if errors.Is(err, authentik.ErrNotFound) {
 			return nil, errors.New("user not found")
 		}
-		return nil, errors.New("internal server error")
+		return nil, s.internal(ctx, err)
 	}
 
 	households := make([]m.HouseholdDTO, 0, len(au.Groups))
@@ -204,7 +209,7 @@ func (s *UserService) ListMyHouseholds(ctx context.Context, userID uuid.UUID) ([
 			continue // deleted a moment ago
 		}
 		if err != nil {
-			return nil, errors.New("internal server error")
+			return nil, s.internal(ctx, err)
 		}
 		if !isHousehold(g) {
 			continue
@@ -212,8 +217,7 @@ func (s *UserService) ListMyHouseholds(ctx context.Context, userID uuid.UUID) ([
 
 		dto, err := s.toHouseholdDTO(ctx, g)
 		if err != nil {
-			hh.LogWithRequestID(ctx, s.logger).Errorf("%v", err)
-			return nil, errors.New("internal server error")
+			return nil, s.internal(ctx, err)
 		}
 		households = append(households, dto)
 	}
@@ -234,12 +238,12 @@ func (s *UserService) CreateHousehold(ctx context.Context, ownerID uuid.UUID, na
 		if errors.Is(err, authentik.ErrNotFound) {
 			return m.HouseholdDTO{}, errors.New("user not found")
 		}
-		return m.HouseholdDTO{}, errors.New("internal server error")
+		return m.HouseholdDTO{}, s.internal(ctx, err)
 	}
 
 	parentPK, err := s.householdsParentPK(ctx)
 	if err != nil {
-		return m.HouseholdDTO{}, errors.New("internal server error")
+		return m.HouseholdDTO{}, s.internal(ctx, err)
 	}
 
 	created, err := s.authentik.CreateGroup(ctx, authentik.Group{
@@ -255,13 +259,12 @@ func (s *UserService) CreateHousehold(ctx context.Context, ownerID uuid.UUID, na
 		return m.HouseholdDTO{}, errors.New("duplicate")
 	}
 	if err != nil {
-		return m.HouseholdDTO{}, errors.New("internal server error")
+		return m.HouseholdDTO{}, s.internal(ctx, err)
 	}
 
 	dto, err := s.toHouseholdDTO(ctx, created)
 	if err != nil {
-		hh.LogWithRequestID(ctx, s.logger).Errorf("%v", err)
-		return m.HouseholdDTO{}, errors.New("internal server error")
+		return m.HouseholdDTO{}, s.internal(ctx, err)
 	}
 	return dto, nil
 }
@@ -296,7 +299,7 @@ func (s *UserService) getHousehold(ctx context.Context, householdID string) (aut
 		if errors.Is(err, authentik.ErrNotFound) {
 			return authentik.Group{}, errors.New("not found")
 		}
-		return authentik.Group{}, errors.New("internal server error")
+		return authentik.Group{}, s.internal(ctx, err)
 	}
 	if !isHousehold(g) {
 		return authentik.Group{}, errors.New("not found")
@@ -321,21 +324,20 @@ func (s *UserService) AddMember(ctx context.Context, householdID string, request
 		if errors.Is(err, authentik.ErrNotFound) {
 			return m.HouseholdDTO{}, errors.New("user not found")
 		}
-		return m.HouseholdDTO{}, errors.New("internal server error")
+		return m.HouseholdDTO{}, s.internal(ctx, err)
 	}
 
 	if !containsInt(g.Users, target.PK) {
 		updated := append(g.Users, target.PK)
 		if err := s.authentik.UpdateGroupUsers(ctx, g.PK, updated); err != nil {
-			return m.HouseholdDTO{}, errors.New("internal server error")
+			return m.HouseholdDTO{}, s.internal(ctx, err)
 		}
 		g.Users = updated
 	}
 
 	dto, err := s.toHouseholdDTO(ctx, g)
 	if err != nil {
-		hh.LogWithRequestID(ctx, s.logger).Errorf("%v", err)
-		return m.HouseholdDTO{}, errors.New("internal server error")
+		return m.HouseholdDTO{}, s.internal(ctx, err)
 	}
 	return dto, nil
 }
@@ -358,7 +360,7 @@ func (s *UserService) RemoveMember(ctx context.Context, householdID string, requ
 		if errors.Is(err, authentik.ErrNotFound) {
 			return nil
 		}
-		return errors.New("internal server error")
+		return s.internal(ctx, err)
 	}
 
 	remaining := removeInt(g.Users, target.PK)
@@ -367,7 +369,7 @@ func (s *UserService) RemoveMember(ctx context.Context, householdID string, requ
 	}
 
 	if err := s.authentik.UpdateGroupUsers(ctx, g.PK, remaining); err != nil {
-		return errors.New("internal server error")
+		return s.internal(ctx, err)
 	}
 	return nil
 }
@@ -395,7 +397,7 @@ func (s *UserService) LeaveHousehold(ctx context.Context, householdID string, us
 		if errors.Is(err, authentik.ErrNotFound) {
 			return nil
 		}
-		return errors.New("internal server error")
+		return s.internal(ctx, err)
 	}
 
 	remaining := removeInt(g.Users, me.PK)
@@ -404,7 +406,7 @@ func (s *UserService) LeaveHousehold(ctx context.Context, householdID string, us
 	}
 
 	if err := s.authentik.UpdateGroupUsers(ctx, g.PK, remaining); err != nil {
-		return errors.New("internal server error")
+		return s.internal(ctx, err)
 	}
 	return nil
 }
@@ -417,7 +419,7 @@ func (s *UserService) DeleteHousehold(ctx context.Context, householdID string, r
 	}
 
 	if err := s.authentik.DeleteGroup(ctx, g.PK); err != nil {
-		return errors.New("internal server error")
+		return s.internal(ctx, err)
 	}
 	return nil
 }
