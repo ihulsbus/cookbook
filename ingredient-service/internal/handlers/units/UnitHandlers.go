@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"errors"
+	"ingredient-service/internal/handlers/respond"
 	"ingredient-service/internal/services/inuse"
 	"net/http"
 
@@ -130,7 +131,7 @@ func (h UnitHandlers) Update(ctx *gin.Context) {
 
 	unitDTO, err = h.unitService.Update(unitDTO)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respond.UpdateError(ctx, err, "unit", "a unit with this name or abbreviation already exists")
 		return
 	}
 

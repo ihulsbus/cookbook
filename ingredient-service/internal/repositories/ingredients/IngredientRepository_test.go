@@ -11,6 +11,7 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/google/uuid"
 	m "github.com/ihulsbus/cookbook/shared/models"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -74,12 +75,12 @@ func TestIngredientFindAll_OK(t *testing.T) {
 
 	mock.ExpectQuery(regexp.QuoteMeta(`SELECT count(*) FROM "ingredients" WHERE "ingredients"."deleted_at" IS NULL`)).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
-	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "ingredients" WHERE "ingredients"."deleted_at" IS NULL LIMIT $1`)).
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "ingredients" WHERE "ingredients"."deleted_at" IS NULL ORDER BY normalized_name LIMIT $1`)).
 		WithArgs(25).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name"}).
 			AddRow(ingredient.ID, ingredient.Name))
 
-	data, total, err := r.FindAll(pagination)
+	data, total, err := r.FindAll(pagination, "")
 
 	assert.NoError(t, err)
 	assert.Equal(t, int64(1), total)
@@ -93,11 +94,11 @@ func TestIngredientFindAll_Empty(t *testing.T) {
 
 	mock.ExpectQuery(regexp.QuoteMeta(`SELECT count(*) FROM "ingredients" WHERE "ingredients"."deleted_at" IS NULL`)).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
-	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "ingredients" WHERE "ingredients"."deleted_at" IS NULL LIMIT $1`)).
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "ingredients" WHERE "ingredients"."deleted_at" IS NULL ORDER BY normalized_name LIMIT $1`)).
 		WithArgs(25).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name"}))
 
-	data, total, err := r.FindAll(pagination)
+	data, total, err := r.FindAll(pagination, "")
 
 	assert.NoError(t, err)
 	assert.Equal(t, int64(0), total)
@@ -112,7 +113,7 @@ func TestIngredientFindAll_Err(t *testing.T) {
 	mock.ExpectQuery(regexp.QuoteMeta(`SELECT count(*) FROM "ingredients" WHERE "ingredients"."deleted_at" IS NULL`)).
 		WillReturnError(errors.New("error"))
 
-	data, total, err := r.FindAll(pagination)
+	data, total, err := r.FindAll(pagination, "")
 
 	assert.Error(t, err)
 	assert.EqualError(t, err, "error")
@@ -170,6 +171,7 @@ func TestIngredientCreate_OK(t *testing.T) {
 	r := NewIngredientRepository(db)
 
 	mock.ExpectBegin()
+	expectFreeName(mock)
 	mock.ExpectQuery(regexp.QuoteMeta(`INSERT INTO "ingredients" ("name","density_g_per_ml","grams_per_piece","created_by","created_at","updated_at","deleted_at","id") VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING "id"`)).
 		WithArgs(
 			ingredient.Name,
@@ -195,6 +197,7 @@ func TestIngredientCreate_Err(t *testing.T) {
 	r := NewIngredientRepository(db)
 
 	mock.ExpectBegin()
+	expectFreeName(mock)
 	mock.ExpectQuery(regexp.QuoteMeta(`INSERT INTO "ingredients" ("name","density_g_per_ml","grams_per_piece","created_by","created_at","updated_at","deleted_at","id") VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING "id"`)).
 		WithArgs(
 			ingredient.Name,
@@ -219,10 +222,12 @@ func TestIngredientUpdate_OK(t *testing.T) {
 	r := NewIngredientRepository(db)
 
 	mock.ExpectBegin()
-	mock.ExpectExec(regexp.QuoteMeta(`UPDATE "ingredients" SET "name"=$1,"created_by"=$2,"updated_at"=$3 WHERE "ingredients"."deleted_at" IS NULL AND "id" = $4`)).
+	expectFreeName(mock)
+	mock.ExpectExec(regexp.QuoteMeta(`UPDATE "ingredients" SET "name"=$1,"density_g_per_ml"=$2,"grams_per_piece"=$3,"updated_at"=$4 WHERE "ingredients"."deleted_at" IS NULL AND "id" = $5`)).
 		WithArgs(
 			ingredient.Name,
-			ingredient.CreatedBy,
+			nil,
+			nil,
 			sqlmock.AnyArg(),
 			ingredient.ID,
 		).
@@ -239,10 +244,12 @@ func TestIngredientUpdate_Err(t *testing.T) {
 	r := NewIngredientRepository(db)
 
 	mock.ExpectBegin()
-	mock.ExpectExec(regexp.QuoteMeta(`UPDATE "ingredients" SET "name"=$1,"created_by"=$2,"updated_at"=$3 WHERE "ingredients"."deleted_at" IS NULL AND "id" = $4`)).
+	expectFreeName(mock)
+	mock.ExpectExec(regexp.QuoteMeta(`UPDATE "ingredients" SET "name"=$1,"density_g_per_ml"=$2,"grams_per_piece"=$3,"updated_at"=$4 WHERE "ingredients"."deleted_at" IS NULL AND "id" = $5`)).
 		WithArgs(
 			ingredient.Name,
-			ingredient.CreatedBy,
+			nil,
+			nil,
 			sqlmock.AnyArg(),
 			ingredient.ID,
 		).
@@ -253,6 +260,74 @@ func TestIngredientUpdate_Err(t *testing.T) {
 
 	assert.Error(t, err)
 	assert.EqualError(t, err, "error")
+}
+
+func TestIngredientUpdate_Duplicate(t *testing.T) {
+	db, mock := newMockDatabase(t)
+
+	mock.ExpectBegin()
+	expectFreeName(mock)
+	mock.ExpectExec(`UPDATE "ingredients"`).WillReturnError(&pgconn.PgError{Code: pgUniqueViolation})
+	mock.ExpectRollback()
+
+	_, err := NewIngredientRepository(db).Update(ingredient)
+
+	assert.EqualError(t, err, "duplicate")
+}
+
+func TestIngredientSearch(t *testing.T) {
+	db, mock := newMockDatabase(t)
+	r := NewIngredientRepository(db)
+	const where = `WHERE normalized_name LIKE $1 AND "ingredients"."deleted_at" IS NULL`
+
+	mock.ExpectQuery(`SELECT lower`).WithArgs("50% Fat").WillReturnRows(sqlmock.NewRows([]string{"lower"}).AddRow("50% fat"))
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT count(*) FROM "ingredients" ` + where)).
+		WithArgs(`%50\% fat%`).
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "ingredients" `+where+` ORDER BY normalized_name LIMIT $2`)).
+		WithArgs(`%50\% fat%`, 25).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "name"}).AddRow(ingredient.ID, ingredient.Name))
+
+	data, total, err := r.FindAll(m.NormalizePagination(1, 25), "50% Fat")
+
+	assert.NoError(t, err)
+	assert.Equal(t, int64(1), total)
+	assert.Len(t, data, 1)
+}
+
+func TestIngredientFindSuggestions(t *testing.T) {
+	db, mock := newMockDatabase(t)
+
+	mock.ExpectQuery(`SELECT lower`).WithArgs("Tom").WillReturnRows(sqlmock.NewRows([]string{"lower"}).AddRow("tom"))
+	mock.ExpectQuery(`SELECT \* FROM "ingredients" WHERE \(normalized_name LIKE .* ORDER BY starts_with`).
+		WithArgs("%tom%", "tom", "tom", "tom", 10).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "name"}).AddRow(ingredient.ID, "tomato"))
+
+	data, err := NewIngredientRepository(db).FindSuggestions("Tom", 10)
+
+	assert.NoError(t, err)
+	assert.Len(t, data, 1)
+}
+
+func TestIngredientNormalizeErr(t *testing.T) {
+	db, mock := newMockDatabase(t)
+	r := NewIngredientRepository(db)
+	for range 2 {
+		mock.ExpectQuery(`SELECT lower`).WillReturnError(errors.New("error"))
+	}
+
+	_, _, err := r.FindAll(m.NormalizePagination(1, 25), "x")
+	assert.EqualError(t, err, "error")
+	_, err = r.FindSuggestions("x", 10)
+	assert.EqualError(t, err, "error")
+}
+
+// expectFreeName expects the removal of a deleted ingredient with the same name.
+func expectFreeName(mock sqlmock.Sqlmock) {
+	mock.ExpectQuery(`SELECT lower`).WithArgs(ingredient.Name).WillReturnRows(sqlmock.NewRows([]string{"lower"}).AddRow(ingredient.Name))
+	mock.ExpectExec(regexp.QuoteMeta(`DELETE FROM "ingredients" WHERE deleted_at IS NOT NULL AND normalized_name = $1`)).
+		WithArgs(ingredient.Name).
+		WillReturnResult(sqlmock.NewResult(0, 0))
 }
 
 func TestIngredientDelete_OK(t *testing.T) {

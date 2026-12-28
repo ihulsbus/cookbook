@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"errors"
+	"strings"
 
 	"github.com/google/uuid"
 	m "github.com/ihulsbus/cookbook/shared/models"
@@ -30,15 +31,37 @@ func NewIngredientRepository(db *gorm.DB) *IngredientRepository {
 	}
 }
 
-func (r IngredientRepository) FindAll(pagination m.PaginationRequest) ([]m.Ingredient, int64, error) {
+// likeEscaper makes a search text match literally inside a LIKE pattern.
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+// containing narrows a query to names that contain an already normalized text.
+func containing(normalized string) string {
+	return "%" + likeEscaper.Replace(normalized) + "%"
+}
+
+// FindAll returns a page of the catalog by name. A query narrows it to the
+// names that contain it, whatever the case and accents.
+func (r IngredientRepository) FindAll(pagination m.PaginationRequest, query string) ([]m.Ingredient, int64, error) {
 	var ingredients []m.Ingredient
 	var total int64
 
-	if err := r.db.Model(&m.Ingredient{}).Count(&total).Error; err != nil {
+	matching := func(db *gorm.DB) *gorm.DB { return db }
+	if query != "" {
+		normalized, err := r.normalize(query)
+		if err != nil {
+			return nil, 0, err
+		}
+		matching = func(db *gorm.DB) *gorm.DB {
+			return db.Where("normalized_name LIKE ?", containing(normalized))
+		}
+	}
+
+	if err := r.db.Model(&m.Ingredient{}).Scopes(matching).Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
 
-	if err := r.db.Limit(pagination.Limit).Offset(pagination.Offset()).Find(&ingredients).Error; err != nil {
+	// Without a fixed order, pages could overlap.
+	if err := r.db.Scopes(matching).Order("normalized_name").Limit(pagination.Limit).Offset(pagination.Offset()).Find(&ingredients).Error; err != nil {
 		return nil, 0, err
 	}
 
@@ -141,6 +164,42 @@ func (r IngredientRepository) FindSimilar(name string, limit int) ([]m.Ingredien
 	return ings, nil
 }
 
+// FindSuggestions returns up to limit ingredients for a name that is still
+// being typed: names that start with it, then names that contain it or
+// resemble it (pg_trgm), so that a typo still finds something.
+func (r IngredientRepository) FindSuggestions(name string, limit int) ([]m.Ingredient, error) {
+	normalized, err := r.normalize(name)
+	if err != nil {
+		return nil, err
+	}
+
+	var ings []m.Ingredient
+	err = r.db.
+		Where("normalized_name LIKE ? OR similarity(normalized_name, ?) > 0.3", containing(normalized), normalized).
+		Clauses(clause.OrderBy{
+			Expression: clause.Expr{
+				SQL:  "starts_with(normalized_name, ?) DESC, similarity(normalized_name, ?) DESC, normalized_name",
+				Vars: []interface{}{normalized, normalized},
+			},
+		}).
+		Limit(limit).
+		Find(&ings).Error
+	return ings, err
+}
+
+// freeName lets name be used again after the ingredient that had it was
+// deleted. The unique indexes also cover deleted rows, and no recipe can
+// refer to one: an ingredient in use cannot be deleted.
+func (r IngredientRepository) freeName(tx *gorm.DB, name string) error {
+	normalized, err := r.normalize(name)
+	if err != nil {
+		return err
+	}
+	return tx.Unscoped().
+		Where("deleted_at IS NOT NULL AND normalized_name = ?", normalized).
+		Delete(&m.Ingredient{}).Error
+}
+
 // Create inserts ingredient. A unique_violation on normalized_name
 // (the caller's own FindByNormalizedName check having raced with a
 // near-simultaneous create) is reported as a "duplicate" sentinel
@@ -148,6 +207,10 @@ func (r IngredientRepository) FindSimilar(name string, limit int) ([]m.Ingredien
 func (r IngredientRepository) Create(ingredient m.Ingredient) (m.Ingredient, error) {
 
 	if err := r.db.Transaction(func(tx *gorm.DB) error {
+
+		if err := r.freeName(tx, ingredient.Name); err != nil {
+			return err
+		}
 
 		if err := tx.Create(&ingredient).Error; err != nil {
 			if isUniqueViolation(err) {
@@ -164,11 +227,20 @@ func (r IngredientRepository) Create(ingredient m.Ingredient) (m.Ingredient, err
 	return ingredient, nil
 }
 
+// Update stores the name, density and weight per piece, also when one of the
+// last two was cleared. A name that is taken is reported as "duplicate".
 func (r IngredientRepository) Update(ingredient m.Ingredient) (m.Ingredient, error) {
 
 	if err := r.db.Transaction(func(tx *gorm.DB) error {
 
-		if err := tx.Updates(&ingredient).Error; err != nil {
+		if err := r.freeName(tx, ingredient.Name); err != nil {
+			return err
+		}
+
+		if err := tx.Model(&ingredient).Select("Name", "DensityGPerMl", "GramsPerPiece").Updates(&ingredient).Error; err != nil {
+			if isUniqueViolation(err) {
+				return errors.New("duplicate")
+			}
 			return err
 		}
 

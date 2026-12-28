@@ -2,21 +2,25 @@ package services
 
 import (
 	"errors"
+	"strings"
 
 	"ingredient-service/internal/services/inuse"
+	"ingredient-service/internal/services/invalid"
 
 	"github.com/google/uuid"
 	m "github.com/ihulsbus/cookbook/shared/models"
+	"github.com/shopspring/decimal"
 )
 
 type IngredientRepository interface {
-	FindAll(pagination m.PaginationRequest) ([]m.Ingredient, int64, error)
+	FindAll(pagination m.PaginationRequest, query string) ([]m.Ingredient, int64, error)
 	FindByIDs(ids []uuid.UUID) ([]m.Ingredient, error)
 	FindSingle(ingredient m.Ingredient) (m.Ingredient, error)
 	FindByName(name string) (m.Ingredient, error)
 	// See IngredientRepository's doc comments for how "normalized" is computed.
 	FindByNormalizedName(name string) (m.Ingredient, error)
 	FindSimilar(name string, limit int) ([]m.Ingredient, error)
+	FindSuggestions(name string, limit int) ([]m.Ingredient, error)
 	Create(ingredient m.Ingredient) (m.Ingredient, error)
 	Update(ingredient m.Ingredient) (m.Ingredient, error)
 	Delete(ingredient m.Ingredient) error
@@ -29,9 +33,16 @@ type IngredientUsage interface {
 	CountRecipesUsingIngredient(ingredientID uuid.UUID) (int64, error)
 }
 
-// similarityCandidateLimit is how many near-duplicates to surface, both
-// from the create-time "did you mean ...?" block and from Suggest.
-const similarityCandidateLimit = 5
+const (
+	// similarityCandidateLimit is how many near-duplicates to surface from
+	// the create-time "did you mean ...?" block.
+	similarityCandidateLimit = 5
+	// suggestionLimit is how many ingredients Suggest returns at most.
+	suggestionLimit = 10
+)
+
+// maxFactor is what the numeric(10,4) columns can hold.
+var maxFactor = decimal.New(1, 6)
 
 type IngredientService struct {
 	repo  IngredientRepository
@@ -47,8 +58,10 @@ func NewIngredientService(ingredientRepo IngredientRepository, usage IngredientU
 	}
 }
 
-func (s IngredientService) FindAll(pagination m.PaginationRequest) (m.PaginatedResponse[m.IngredientDTO], error) {
-	ingredients, total, err := s.repo.FindAll(pagination)
+// FindAll returns a page of the catalog, narrowed to names containing query
+// unless it is empty.
+func (s IngredientService) FindAll(pagination m.PaginationRequest, query string) (m.PaginatedResponse[m.IngredientDTO], error) {
+	ingredients, total, err := s.repo.FindAll(pagination, strings.TrimSpace(query))
 	if err != nil {
 		return m.PaginatedResponse[m.IngredientDTO]{}, errors.New("internal server error")
 	}
@@ -133,37 +146,60 @@ func (s IngredientService) Create(ingredientDTO m.IngredientDTO, createdBy uuid.
 	return created.ConvertToDTO(), nil, nil
 }
 
-// Suggest returns up to 5 ingredients similar to q, for a type-ahead
-// "pick an existing ingredient" UI. Reuses FindSimilar's similarity >
-// 0.6 floor (the same one Create's near-duplicate check uses), so a
-// weak match returns an empty list rather than forcing 5 results.
+// Suggest returns the ingredients that best match q, for a type-ahead
+// "pick an existing ingredient" UI.
 func (s IngredientService) Suggest(q string) ([]m.IngredientDTO, error) {
+	q = strings.TrimSpace(q)
 	if q == "" {
 		return nil, errors.New("query is required")
 	}
 
-	similar, err := s.repo.FindSimilar(q, similarityCandidateLimit)
+	found, err := s.repo.FindSuggestions(q, suggestionLimit)
 	if err != nil {
 		return nil, errors.New("internal server error")
 	}
+	if len(found) == 0 {
+		return []m.IngredientDTO{}, nil // an empty JSON array instead of null
+	}
 
-	return m.Ingredient{}.ConvertAllToDTO(similar), nil
+	return m.Ingredient{}.ConvertAllToDTO(found), nil
 }
 
+// Update replaces the name, density and grams per piece of an ingredient. A
+// density or weight that is left out is cleared. It returns invalid.Error for
+// values that cannot be stored and "duplicate" when the name is taken.
 func (s IngredientService) Update(ingredientDTO m.IngredientDTO) (m.IngredientDTO, error) {
-	var ingredient m.Ingredient
-
-	_, err := s.FindSingle(ingredientDTO)
+	existing, err := s.repo.FindSingle(ingredientDTO.ConvertFromDTO())
 	if err != nil {
-		return m.IngredientDTO{}, errors.New("ingredient does not exist. nothing to update")
+		if err.Error() == "not found" {
+			return m.IngredientDTO{}, err
+		}
+		return m.IngredientDTO{}, errors.New("internal server error")
 	}
 
-	ingredient, err = s.repo.Update(ingredientDTO.ConvertFromDTO())
-	if err != nil {
-		return m.IngredientDTO{}, err
+	name := strings.TrimSpace(ingredientDTO.Name)
+	if name == "" {
+		return m.IngredientDTO{}, invalid.Error("name is empty")
+	}
+	for _, factor := range []*decimal.Decimal{ingredientDTO.DensityGPerMl, ingredientDTO.GramsPerPiece} {
+		if factor != nil && (!factor.IsPositive() || factor.GreaterThanOrEqual(maxFactor)) {
+			return m.IngredientDTO{}, invalid.Error("density and grams per piece must be above 0 and below 1000000")
+		}
 	}
 
-	return ingredient.ConvertToDTO(), nil
+	existing.Name = name
+	existing.DensityGPerMl = ingredientDTO.DensityGPerMl
+	existing.GramsPerPiece = ingredientDTO.GramsPerPiece
+
+	updated, err := s.repo.Update(existing)
+	if err != nil {
+		if err.Error() == "duplicate" {
+			return m.IngredientDTO{}, err
+		}
+		return m.IngredientDTO{}, errors.New("internal server error")
+	}
+
+	return updated.ConvertToDTO(), nil
 }
 
 // Delete removes an ingredient from the catalog. It returns *inuse.Error

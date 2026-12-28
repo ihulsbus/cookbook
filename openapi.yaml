@@ -2356,6 +2356,11 @@ paths:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/LimitParam'
         - $ref: '#/components/parameters/IDsParam'
+        - name: q
+          in: query
+          description: Only ingredients whose name contains this text, whatever the case and accents.
+          schema:
+            type: string
       responses:
         '200':
           description: OK
@@ -2387,7 +2392,7 @@ paths:
       operationId: get-all-ingredient
       x-stoplight:
         id: beppedunt2x3u
-      description: Get all ingredients known to the API in a paginated format
+      description: Get all ingredients known to the API in a paginated format, sorted by name
       requestBody:
         description: No body
         content:
@@ -2484,10 +2489,9 @@ paths:
           $ref: '#/components/responses/Internal-server-error'
       operationId: suggest-ingredient
       description: >-
-        Returns up to 5 ingredients similar to q (pg_trgm similarity,
-        KIT-77), for a type-ahead "pick an existing ingredient" UI -
-        the same similarity check POST /ingredient's duplicate
-        prevention uses.
+        Returns up to 10 ingredients for a type-ahead "pick an existing
+        ingredient" UI: names that start with q first, then names that
+        contain or resemble it (pg_trgm similarity).
   '/ingredient/{IngredientID}':
     parameters:
       - $ref: '#/components/parameters/IngredientID'
@@ -2550,12 +2554,22 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Insufficient-permissions'
+        '404':
+          $ref: '#/components/responses/Not-Found'
+        '409':
+          description: The name is already taken
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/Internal-server-error'
       operationId: update-ingredient
       x-stoplight:
         id: atushs1890z8s
-      description: Update an ingredient
+      description: >-
+        Update an ingredient. A density_g_per_ml or grams_per_piece that is
+        left out is cleared.
       requestBody:
         description: 'Updates an ingredient. ID field must be omitted. If presented, field will be ignored'
         content:
@@ -2747,12 +2761,20 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Insufficient-permissions'
+        '404':
+          $ref: '#/components/responses/Not-Found'
+        '409':
+          description: The name or abbreviation is already taken
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/Internal-server-error'
       operationId: update-unit
       x-stoplight:
         id: ycj74u83owovd
-      description: Update a unit
+      description: Update a unit. Every field is replaced.
       requestBody:
         description: 'Updates an unit. ID field must be omitted. If presented, field will be ignored'
         content:

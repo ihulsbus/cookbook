@@ -304,7 +304,8 @@ The API is documented using OpenAPI 3.1 specification. The complete API document
 - `DELETE /api/v2/recipe/{id}` - Delete a recipe
 
 #### Ingredients
-- `GET /api/v2/ingredient` - List all ingredients (paginated)
+- `GET /api/v2/ingredient?q={text}` - List ingredients by name (paginated), optionally only those whose name contains the text
+- `GET /api/v2/ingredient/suggest?q={text}` - Suggest ingredients for a name being typed
 - `GET /api/v2/ingredient/{id}` - Get a specific ingredient
 - `POST /api/v2/ingredient` - Create a new ingredient
 - `PUT /api/v2/ingredient/{id}` - Update an ingredient

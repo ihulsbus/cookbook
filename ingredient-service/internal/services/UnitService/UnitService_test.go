@@ -2,10 +2,12 @@ package services
 
 import (
 	"errors"
+	"ingredient-service/internal/services/invalid"
 	"testing"
 
 	"github.com/google/uuid"
 	m "github.com/ihulsbus/cookbook/shared/models"
+	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -71,6 +73,8 @@ func (UnitRepositoryMock) Update(unitInput m.Unit) (m.Unit, error) {
 		return unit, nil
 	case "unit":
 		return unit, nil
+	case "find":
+		return m.Unit{}, errors.New("duplicate")
 	default:
 		return m.Unit{}, errors.New("error")
 	}
@@ -236,7 +240,7 @@ func TestUnitUpdate_Ok(t *testing.T) {
 
 	unitDTO := m.UnitDTO{
 		ID:       unit.ID,
-		FullName: "update",
+		FullName: "update", ShortName: "u", Dimension: m.DimensionMass, ToBase: decimal.NewFromInt(1),
 	}
 	result, err := s.Update(unitDTO)
 
@@ -256,7 +260,7 @@ func TestUnitUpdate_NotFoundErr(t *testing.T) {
 
 	assert.Error(t, err)
 	assert.IsType(t, m.UnitDTO{}, result)
-	assert.EqualError(t, err, "unit does not exist. nothing to update")
+	assert.EqualError(t, err, "not found")
 }
 
 func TestUnitUpdate_Err(t *testing.T) {
@@ -264,13 +268,35 @@ func TestUnitUpdate_Err(t *testing.T) {
 
 	unitDTO := m.UnitDTO{
 		ID:       unit.ID,
-		FullName: "updateerror",
+		FullName: "updateerror", ShortName: "u", Dimension: m.DimensionMass, ToBase: decimal.NewFromInt(1),
 	}
 	result, err := s.Update(unitDTO)
 
 	assert.Error(t, err)
-	assert.EqualError(t, err, "error")
+	assert.EqualError(t, err, "internal server error")
 	assert.IsType(t, m.UnitDTO{}, result)
+}
+
+func TestUnitUpdate_Refused(t *testing.T) {
+	s := NewUnitService(&UnitRepositoryMock{}, usageStub{})
+	valid := m.UnitDTO{ID: unit.ID, FullName: "find", ShortName: "u", Dimension: m.DimensionMass, ToBase: decimal.NewFromInt(1)}
+
+	for name, change := range map[string]func(*m.UnitDTO){
+		"no abbreviation":   func(u *m.UnitDTO) { u.ShortName = " " },
+		"unknown dimension": func(u *m.UnitDTO) { u.Dimension = "length" },
+		"no factor":         func(u *m.UnitDTO) { u.ToBase = decimal.Zero },
+		"huge factor":       func(u *m.UnitDTO) { u.ToBase = maxToBase },
+	} {
+		changed := valid
+		change(&changed)
+		_, err := s.Update(changed)
+
+		var invalidErr invalid.Error
+		assert.ErrorAs(t, err, &invalidErr, name)
+	}
+
+	_, err := s.Update(valid)
+	assert.EqualError(t, err, "duplicate")
 }
 
 func TestUnitDelete_Ok(t *testing.T) {

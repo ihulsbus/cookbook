@@ -2,11 +2,14 @@ package services
 
 import (
 	"errors"
+	"strings"
 
 	"ingredient-service/internal/services/inuse"
+	"ingredient-service/internal/services/invalid"
 
 	"github.com/google/uuid"
 	m "github.com/ihulsbus/cookbook/shared/models"
+	"github.com/shopspring/decimal"
 )
 
 type UnitRepository interface {
@@ -99,20 +102,43 @@ func (s UnitService) Create(unitDTO m.UnitDTO) (m.UnitDTO, error) {
 	return unit.ConvertToDTO(), nil
 }
 
+// maxToBase is what the numeric(16,6) column can hold.
+var maxToBase = decimal.New(1, 10)
+
+// Update replaces a unit. It returns invalid.Error for values that cannot be
+// stored and "duplicate" when the name or abbreviation is taken.
 func (s UnitService) Update(unitDTO m.UnitDTO) (m.UnitDTO, error) {
-	var unit m.Unit
-
-	_, err := s.FindSingle(unitDTO)
+	existing, err := s.repo.FindSingle(unitDTO.ConvertFromDTO())
 	if err != nil {
-		return m.UnitDTO{}, errors.New("unit does not exist. nothing to update")
+		if err.Error() == "not found" {
+			return m.UnitDTO{}, err
+		}
+		return m.UnitDTO{}, errors.New("internal server error")
 	}
 
-	unit, err = s.repo.Update(unitDTO.ConvertFromDTO())
-	if err != nil {
-		return m.UnitDTO{}, err
+	existing.FullName = strings.TrimSpace(unitDTO.FullName)
+	existing.ShortName = strings.TrimSpace(unitDTO.ShortName)
+	existing.Dimension = unitDTO.Dimension
+	existing.ToBase = unitDTO.ToBase
+
+	switch {
+	case existing.FullName == "" || existing.ShortName == "":
+		return m.UnitDTO{}, invalid.Error("name or abbreviation is empty")
+	case !existing.Dimension.Valid():
+		return m.UnitDTO{}, invalid.Error("dimension must be mass, volume or count")
+	case !existing.ToBase.IsPositive() || existing.ToBase.GreaterThanOrEqual(maxToBase):
+		return m.UnitDTO{}, invalid.Error("to_base must be above 0 and below 10000000000")
 	}
 
-	return unit.ConvertToDTO(), nil
+	updated, err := s.repo.Update(existing)
+	if err != nil {
+		if err.Error() == "duplicate" {
+			return m.UnitDTO{}, err
+		}
+		return m.UnitDTO{}, errors.New("internal server error")
+	}
+
+	return updated.ConvertToDTO(), nil
 }
 
 // Delete removes a unit from the catalog. It returns *inuse.Error
