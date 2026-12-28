@@ -35,6 +35,16 @@ one file: the services' configuration is part of it, and passwords come from an
      service account does not work.
    - Turn **Expiring** off. By default a token stops working after one day.
 
+### How fast household changes arrive
+
+The access token carries someone's households. The blueprint lets it last 5
+minutes (**Access Token validity** of the provider `cookbook-web`), so that is
+how long someone who was removed can still open the shared recipes. The website
+also renews the token when someone returns to it, so new members rarely wait.
+
+Update the website before you shorten this on a running installation: an older
+version shows the start page when it is reloaded with an expired token.
+
 ### The login page
 
 Without this, people log in on Authentik's own page.
