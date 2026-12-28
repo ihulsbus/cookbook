@@ -677,14 +677,14 @@ func TestRecipeFindAll_Filter(t *testing.T) {
 	db, mock := newMockDatabase(t)
 	requesterID, id := uuid.New(), uuid.New()
 
-	const where = `WHERE (owner_id = $1 OR visibility = $2) AND name ILIKE $3 AND id IN ($4) AND "recipes"."deleted_at" IS NULL`
+	const where = `WHERE (owner_id = $1 OR visibility = $2 OR id IN (SELECT recipe_id FROM recipe_shares WHERE target_type = 'user' AND target_id = $3)) AND name ILIKE $4 AND id IN ($5) AND "recipes"."deleted_at" IS NULL`
 	pattern := `%50\%\_a\\b%`
 
 	mock.ExpectQuery(regexp.QuoteMeta(`SELECT count(*) FROM "recipes" `+where)).
-		WithArgs(requesterID, models.VisibilityPublic, pattern, id).
+		WithArgs(requesterID, models.VisibilityPublic, requesterID.String(), pattern, id).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
 	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "recipes" `+where)).
-		WithArgs(requesterID, models.VisibilityPublic, pattern, id, 25).
+		WithArgs(requesterID, models.VisibilityPublic, requesterID.String(), pattern, id, 25).
 		WillReturnRows(sqlmock.NewRows([]string{"id"}))
 
 	_, _, err := NewDatabaseRepository(db).FindAll(models.NormalizePagination(1, 25), requesterID, nil, models.ScopeAll,
