@@ -1,0 +1,82 @@
+version: 1
+metadata:
+  name: gourmedy-authentication-flow
+  labels:
+    # Imported by hand, see PRODUCTION.md. Authentik does not apply it by itself,
+    # so it never undoes changes made in the admin interface.
+    blueprints.goauthentik.io/instantiate: "false"
+
+# The login page of Gourmedy: Authentik's default login under its own name, so
+# that other brands keep theirs. Only the flow is new. It shares the stages and
+# policies of default-authentication-flow, so a change to those, such as how
+# long a login lasts, counts for both.
+
+entries:
+  - model: authentik_flows.flow
+    id: flow
+    identifiers:
+      slug: gourmedy-authentication
+    attrs:
+      name: Gourmedy login
+      # The heading, and the title of the browser tab.
+      title: Welcome to Gourmedy!
+      designation: authentication
+      authentication: none
+      denied_action: message_continue
+      layout: stacked
+      # Empty: the background of the brand.
+      background: ""
+
+  # Username or email address.
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      order: 10
+      target: !KeyOf flow
+      stage: !Find [authentik_stages_identification.identificationstage, [name, default-authentication-identification]]
+    attrs:
+      re_evaluate_policies: true
+
+  - model: authentik_flows.flowstagebinding
+    id: password-binding
+    identifiers:
+      order: 20
+      target: !KeyOf flow
+      stage: !Find [authentik_stages_password.passwordstage, [name, default-authentication-password]]
+    attrs:
+      re_evaluate_policies: true
+
+  # The second factor, for people who have set one up.
+  - model: authentik_flows.flowstagebinding
+    id: mfa-binding
+    identifiers:
+      order: 30
+      target: !KeyOf flow
+      stage: !Find [authentik_stages_authenticator_validate.authenticatorvalidatestage, [name, default-authentication-mfa-validation]]
+    attrs:
+      re_evaluate_policies: true
+
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      order: 100
+      target: !KeyOf flow
+      stage: !Find [authentik_stages_user_login.userloginstage, [name, default-authentication-login]]
+    attrs:
+      re_evaluate_policies: true
+
+  # Skips the password for people who already proved who they are.
+  - model: authentik_policies.policybinding
+    identifiers:
+      order: 10
+      target: !KeyOf password-binding
+      policy: !Find [authentik_policies_expression.expressionpolicy, [name, default-authentication-flow-password-stage]]
+    attrs:
+      failure_result: true
+
+  # Skips the second factor after a login with a passkey.
+  - model: authentik_policies.policybinding
+    identifiers:
+      order: 10
+      target: !KeyOf mfa-binding
+      policy: !Find [authentik_policies_expression.expressionpolicy, [name, default-authentication-flow-authenticator-validate-stage]]
+    attrs:
+      failure_result: true
