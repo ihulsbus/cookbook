@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"ingredient-service/internal/helpers"
+	ar "ingredient-service/internal/repositories/amounts"
 	"strings"
 	"time"
 
@@ -88,6 +89,9 @@ func initDatabase() {
 	}
 
 	Logger.Info("performing database migrations")
+	if err := ar.MigrateSections(DatabaseClient); err != nil {
+		Logger.Fatalf("Error while adding sections to the amounts table: %s", err.Error())
+	}
 	if err := DatabaseClient.AutoMigrate(
 		&models.Ingredient{},
 		&models.Unit{},
@@ -128,10 +132,11 @@ func initIngredientDuplicatePrevention() {
 
 	// unaccent() is only STABLE, not IMMUTABLE, so Postgres refuses it in
 	// a generated column expression. This wrapper pins the dictionary and
-	// asserts IMMUTABLE - the standard documented workaround.
+	// asserts IMMUTABLE - the standard documented workaround. The schema is
+	// named because restoring a backup runs without a search_path.
 	if err := DatabaseClient.Exec(`
 		CREATE OR REPLACE FUNCTION immutable_unaccent(text) RETURNS text AS $$
-			SELECT unaccent('unaccent', $1)
+			SELECT public.unaccent('public.unaccent', $1)
 		$$ LANGUAGE sql IMMUTABLE PARALLEL SAFE
 	`).Error; err != nil {
 		Logger.Fatalf("Error creating immutable_unaccent function: %s", err.Error())

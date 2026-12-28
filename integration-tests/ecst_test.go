@@ -30,6 +30,46 @@ func TestCreatedRecipeIsProjected(t *testing.T) {
 	assert.True(t, amounts[0].Quantity.Equal(stored[0].Quantity))
 }
 
+func TestIngredientInSeveralSections(t *testing.T) {
+	t.Parallel()
+	owner := env.issuer.newUser(t)
+	recipe := createRecipe(t, owner)
+	path := "/api/v2/amount/" + recipe.ID.String()
+
+	first := newAmounts(t, owner)[0]
+	second := first
+	second.Section, second.Position = "For the topping", 1
+	noAmount := m.AmountDTO{IngredientID: newAmounts(t, owner)[0].IngredientID, Position: 2}
+	saved := send(t, owner, http.MethodPut, env.ingredient, path, []m.AmountDTO{first, second, noAmount})
+	require.Equal(t, http.StatusOK, saved.status, string(saved.body))
+
+	stored := decode[[]m.AmountDTO](t, send(t, owner, http.MethodGet, env.ingredient, path, nil), http.StatusOK)
+	require.Len(t, stored, 3)
+	assert.Empty(t, stored[0].Section)
+	assert.Equal(t, second.Section, stored[1].Section)
+	assert.Equal(t, first.IngredientID, stored[1].IngredientID)
+	assert.False(t, stored[2].UnitID.Valid)
+	assert.True(t, stored[2].Quantity.IsZero())
+}
+
+// The service must upgrade its own table when it starts, and keep what is in
+// it. See createOldAmounts.
+func TestOldAmountsAreUpgradedOnStartup(t *testing.T) {
+	t.Parallel()
+	var section, quantity, note string
+	require.NoError(t, env.ingredient.db.QueryRow(t.Context(),
+		`SELECT section, quantity::text, note FROM amounts WHERE recipe_id = $1 AND ingredient_id = $2 AND position = 3 AND optional`,
+		oldAmount.recipeID.String(), oldAmount.ingredientID.String()).Scan(&section, &quantity, &note))
+	assert.Empty(t, section)
+	assert.Equal(t, "1.5000", quantity)
+	assert.Equal(t, "ripe", note)
+
+	var key string
+	require.NoError(t, env.ingredient.db.QueryRow(t.Context(),
+		`SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = 'amounts'::regclass AND contype = 'p'`).Scan(&key))
+	assert.Equal(t, "PRIMARY KEY (recipe_id, ingredient_id, section)", key)
+}
+
 func TestReadShareGrantsReadButNotWrite(t *testing.T) {
 	t.Parallel()
 	owner, reader := env.issuer.newUser(t), env.issuer.newUser(t)

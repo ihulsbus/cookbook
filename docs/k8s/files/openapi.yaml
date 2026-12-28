@@ -3378,7 +3378,7 @@ components:
       type: object
       title: RecipeIngredientLine
       description: One ingredient of a recipe
-      required: [ingredient_id, unit_id, quantity]
+      required: [ingredient_id, quantity]
       properties:
         ingredient_id:
           type: string
@@ -3386,13 +3386,18 @@ components:
         name:
           type: string
           description: Read-only. Absent when the name could not be loaded.
+        section:
+          type: string
+          maxLength: 100
+          description: The heading this ingredient is listed under, such as "For the topping". Absent for none. An ingredient can be used once in every section.
         quantity:
           type: string
           format: decimal
-          description: An exact decimal such as "0.0025". Parse with a decimal library, never Number().
+          description: An exact decimal such as "0.0025". Parse with a decimal library, never Number(). "0" means that no amount is given.
         unit_id:
           type: string
           format: uuid
+          description: Required unless the quantity is 0
         unit_name:
           type: string
           description: Read-only
@@ -4103,26 +4108,32 @@ components:
         - amount
       required:
         - ingredientID
-        - unitID
         - quantity
       properties:
+        section:
+          type: string
+          description: The heading this ingredient is listed under. Absent for none. An ingredient can be used once in every section.
         ingredientID:
           type: string
           x-stoplight:
             id: g2xpfj11on81q
           format: uuid
         unitID:
-          type: string
+          type:
+            - string
+            - 'null'
           x-stoplight:
             id: om2wbkm08scn6
           format: uuid
+          description: The unit of the quantity. Null when no amount is given.
         quantity:
           type: string
           format: decimal
           description: >-
             An exact decimal (KIT-36), e.g. "0.0025" - never a JSON
             number, to avoid float rounding. Parse with a decimal
-            library (decimal.js, big.js), never Number().
+            library (decimal.js, big.js), never Number(). "0" means that
+            no amount is given.
           x-stoplight:
             id: eyzfcp6nuz7bj
         note:

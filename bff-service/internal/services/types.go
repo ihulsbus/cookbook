@@ -28,13 +28,19 @@ type Warning struct {
 	Message string `json:"message"`
 }
 
+// maxSectionLength is in characters.
+const maxSectionLength = 100
+
 // IngredientLine is one ingredient of a recipe. The names are filled in on
-// reads and ignored on writes.
+// reads and ignored on writes. Without a section it is listed without a
+// heading. A quantity of 0 means that no amount is given; only then the unit
+// can be left out.
 type IngredientLine struct {
 	IngredientID  uuid.UUID       `json:"ingredient_id"`
 	Name          string          `json:"name,omitempty"`
+	Section       string          `json:"section,omitempty"`
 	Quantity      decimal.Decimal `json:"quantity"`
-	UnitID        uuid.UUID       `json:"unit_id"`
+	UnitID        uuid.NullUUID   `json:"unit_id,omitzero"`
 	UnitName      string          `json:"unit_name,omitempty"`
 	UnitShortName string          `json:"unit_short_name,omitempty"`
 	Note          string          `json:"note,omitempty"`

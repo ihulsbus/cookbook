@@ -28,7 +28,7 @@ var (
 	amounts []models.AmountDTO
 	amount  models.AmountDTO = models.AmountDTO{
 		IngredientID: uuid.New(),
-		UnitID:       uuid.New(),
+		UnitID:       uuid.NullUUID{UUID: uuid.New(), Valid: true},
 		Quantity:     decimal.NewFromInt(1),
 	}
 )

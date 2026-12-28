@@ -151,7 +151,7 @@ func (s *ReadService) Recipe(ctx context.Context, id uuid.UUID) (FullRecipe, err
 // returns an error.
 func (s *ReadService) ingredientLines(ctx context.Context, amounts []m.AmountDTO) ([]IngredientLine, error) {
 	ingredientIDs := unique(amounts, func(a m.AmountDTO) uuid.UUID { return a.IngredientID })
-	unitIDs := unique(amounts, func(a m.AmountDTO) uuid.UUID { return a.UnitID })
+	unitIDs := unique(amounts, func(a m.AmountDTO) uuid.UUID { return a.UnitID.UUID })
 
 	names := make(map[uuid.UUID]string, len(ingredientIDs))
 	units := make(map[uuid.UUID]m.UnitDTO, len(unitIDs))
@@ -175,10 +175,11 @@ func (s *ReadService) ingredientLines(ctx context.Context, amounts []m.AmountDTO
 
 	lines := make([]IngredientLine, len(amounts))
 	for i, amount := range amounts {
-		unit := units[amount.UnitID]
+		unit := units[amount.UnitID.UUID]
 		lines[i] = IngredientLine{
 			IngredientID:  amount.IngredientID,
 			Name:          names[amount.IngredientID],
+			Section:       amount.Section,
 			Quantity:      amount.Quantity,
 			UnitID:        amount.UnitID,
 			UnitName:      unit.FullName,
@@ -344,13 +345,14 @@ func (s *ReadService) warn(ctx context.Context, warnings []Warning, part Part, m
 	return append(warnings, Warning{Part: part, Message: message})
 }
 
-// unique returns the distinct keys of items in first-seen order.
+// unique returns the distinct keys of items in first-seen order, without the
+// missing ones.
 func unique[T any](items []T, key func(T) uuid.UUID) []uuid.UUID {
 	seen := make(map[uuid.UUID]struct{}, len(items))
 	var keys []uuid.UUID
 	for _, item := range items {
 		k := key(item)
-		if _, ok := seen[k]; ok {
+		if _, ok := seen[k]; ok || k == uuid.Nil {
 			continue
 		}
 		seen[k] = struct{}{}
