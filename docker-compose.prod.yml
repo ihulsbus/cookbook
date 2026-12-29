@@ -75,7 +75,7 @@ services:
       - internal
 
   rabbitmq:
-    image: rabbitmq:3-management-alpine
+    image: rabbitmq:4.4-management-alpine
     container_name: rabbitmq
     # RabbitMQ stores its data under this name. Without it, every new container
     # gets another name and starts empty.

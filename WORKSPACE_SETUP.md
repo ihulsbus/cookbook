@@ -94,7 +94,7 @@ cookbook/
 The `go.work` file at the root tells Go to use local versions of all modules:
 
 ```go
-go 1.26.0
+go 1.27.5
 
 use (
     ./image-service
@@ -126,7 +126,7 @@ Each service's `go.mod` has replace directives as a fallback mechanism:
 ```go
 module recipe-service
 
-go 1.26.0
+go 1.27.5
 
 require (
     github.com/ihulsbus/cookbook/shared/models v0.0.0
@@ -325,7 +325,7 @@ When building Docker images, the workspace is **NOT active**. The `replace` dire
 
 ```dockerfile
 # Build stage
-FROM golang:1.26-alpine AS builder
+FROM golang:1.27-alpine AS builder
 
 WORKDIR /build
 
@@ -493,7 +493,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v4
         with:
-          go-version: '1.26'
+          go-version: '1.27'
 
       - name: Test all services
         run: go test ./...

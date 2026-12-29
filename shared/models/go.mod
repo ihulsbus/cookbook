@@ -1,6 +1,6 @@
 module github.com/ihulsbus/cookbook/shared/models
 
-go 1.26.10
+go 1.27.5
 
 require (
 	github.com/google/uuid v1.6.0
@@ -11,5 +11,5 @@ require (
 require (
 	github.com/jinzhu/inflection v1.0.0 // indirect
 	github.com/jinzhu/now v1.1.5 // indirect
-	golang.org/x/text v0.44.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 )

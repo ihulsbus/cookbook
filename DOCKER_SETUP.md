@@ -23,7 +23,7 @@ This docker-compose configuration provides all the infrastructure dependencies n
   - Credentials: `admin` / `adminpassword`
 
 ### Message Queue
-- **RabbitMQ 3**:
+- **RabbitMQ 4.4**:
   - AMQP: Port 5672
   - Management UI: Port 15672 (http://localhost:15672)
   - Credentials: `admin` / `wENbwHUirBwZQbHpRB46egb9C`
@@ -445,11 +445,15 @@ postgres:
 ```
 
 ### Increase RabbitMQ memory limit
-Edit docker-compose.yml:
+Put this in a file named `memory.conf`:
+```ini
+vm_memory_high_watermark.absolute = 1GB
+```
+and edit docker-compose.yml:
 ```yaml
 rabbitmq:
-  environment:
-    RABBITMQ_VM_MEMORY_HIGH_WATERMARK: 1GB
+  volumes:
+    - ./memory.conf:/etc/rabbitmq/conf.d/90-memory.conf:ro
 ```
 
 ### Enable MinIO caching
