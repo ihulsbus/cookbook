@@ -7,7 +7,7 @@ require (
 	github.com/aws/aws-sdk-go v1.55.8
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/gin-contrib/cors v1.7.12
-	github.com/gin-gonic/gin v1.12.0
+	github.com/gin-gonic/gin v1.13.0
 	github.com/google/uuid v1.6.0
 	github.com/ihulsbus/cookbook/shared/authz v0.0.1
 	github.com/ihulsbus/cookbook/shared/healthchecks v0.0.1

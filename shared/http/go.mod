@@ -3,7 +3,7 @@ module github.com/ihulsbus/cookbook/shared/http
 go 1.26.10
 
 require (
-	github.com/gin-gonic/gin v1.12.0
+	github.com/gin-gonic/gin v1.13.0
 	github.com/google/uuid v1.6.0
 	github.com/ihulsbus/cookbook/shared/models v0.0.1
 	github.com/prometheus/client_golang v1.25.0

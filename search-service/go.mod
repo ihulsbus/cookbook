@@ -5,7 +5,7 @@ go 1.26.10
 require (
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/gin-contrib/cors v1.7.12
-	github.com/gin-gonic/gin v1.12.0
+	github.com/gin-gonic/gin v1.13.0
 	github.com/ihulsbus/cookbook/shared/healthchecks v0.0.1
 	github.com/ihulsbus/cookbook/shared/models v0.0.1
 	github.com/sirupsen/logrus v1.10.2
