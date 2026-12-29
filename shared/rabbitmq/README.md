@@ -122,7 +122,7 @@ What a handler returns decides what happens to a message:
 | Return        | Use for                                     | Result |
 |---------------|---------------------------------------------|--------|
 | `Ack`         | Applied, or a stale duplicate               | Removed |
-| `NackRequeue` | Transient failure (database down)           | Redelivered. The broker counts deliveries (`x-delivery-count`, see `DeliveryCount`); past the limit it dead-letters the message |
+| `NackRequeue` | Transient failure (database down)           | Redelivered, with `basic.reject`: since RabbitMQ 4.3 a `basic.nack` no longer counts towards the limit. The broker counts deliveries (`x-delivery-count`, see `DeliveryCount`); past the limit it dead-letters the message |
 | `NackDiscard` | Can never succeed (bad JSON, missing ID, unknown routing key) | Dead-lettered at once |
 
 Consumers do not keep a processed-`event_id` table. Redelivery is already

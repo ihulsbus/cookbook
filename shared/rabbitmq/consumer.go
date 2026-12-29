@@ -175,7 +175,7 @@ func NewConsumer(client *RabbitMQ, queueName string, routingKeys []string, excha
 // consuming nothing.
 func start(consumer runner, queueName string, handler rabbitmq.Handler, timeout time.Duration) (*Consumer, error) {
 	runErr := make(chan error, 1)
-	go func() { runErr <- consumer.Run(handler) }()
+	go func() { runErr <- consumer.Run(countRetries(handler)) }()
 
 	if err := awaitStartup(runErr, timeout); err != nil {
 		consumer.Close()
@@ -183,6 +183,23 @@ func start(consumer runner, queueName string, handler rabbitmq.Handler, timeout 
 	}
 
 	return &Consumer{consumer: consumer}, nil
+}
+
+// countRetries makes every NackRequeue of handler count towards the delivery
+// limit. go-rabbitmq requeues with basic.nack, which RabbitMQ 4.3 and later no
+// longer count, so a failing message would be redelivered forever. They do
+// count basic.reject.
+func countRetries(handler rabbitmq.Handler) rabbitmq.Handler {
+	return func(d rabbitmq.Delivery) rabbitmq.Action {
+		action := handler(d)
+		if action != rabbitmq.NackRequeue {
+			return action
+		}
+		// This only fails when the channel is closed, and then the broker
+		// redelivers the message by itself.
+		_ = d.Reject(true)
+		return rabbitmq.Manual
+	}
 }
 
 // consumerOptions are the go-rabbitmq options for the main queue: a

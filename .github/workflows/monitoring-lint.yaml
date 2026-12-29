@@ -24,7 +24,7 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
 
     - name: Check the Prometheus config and rules
       run: docker run --rm -v "$PWD/monitoring:/work:ro" -w /work --entrypoint promtool "$PROMETHEUS_IMAGE" check config prometheus.yml
