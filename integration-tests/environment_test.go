@@ -218,7 +218,8 @@ func connectDatabase(ctx context.Context, addr, name string) (*pgxpool.Pool, err
 func databasePassword(name string) string { return name + "_pass" }
 
 // oldAmount is stored before ingredient-service starts for the first time, in
-// a table from before recipes had sections.
+// a table from before recipes had sections. Its IDs are uuid columns, where a new
+// table has text ones: queries have to work with both.
 var oldAmount = struct{ recipeID, ingredientID uuid.UUID }{uuid.New(), uuid.New()}
 
 func createOldAmounts(ctx context.Context, postgresAddr string) error {
@@ -229,7 +230,7 @@ func createOldAmounts(ctx context.Context, postgresAddr string) error {
 	defer db.Close()
 	if _, err = db.Exec(ctx, `
 		CREATE TABLE amounts (
-			recipe_id text, ingredient_id text, quantity numeric(12,4) NOT NULL,
+			recipe_id uuid, ingredient_id uuid, quantity numeric(12,4) NOT NULL,
 			unit_id uuid, note text, position bigint, optional boolean,
 			PRIMARY KEY (recipe_id, ingredient_id)
 		)`); err != nil {
