@@ -83,12 +83,13 @@ func (r IngredientRepository) FindAll(pagination m.PaginationRequest, query stri
 // does not have: a density for an amount by volume, a weight for one by piece.
 // Trashed recipes count too, because they can be restored.
 //
-// Ingredient IDs are text in amounts, hence the cast.
+// Ingredient IDs in amounts are text or uuid, depending on the age of the
+// database. Hence the casts on both sides.
 const joinGaps = `JOIN (
 	SELECT gap.id, count(DISTINCT amounts.recipe_id) AS missing_in_recipes
 	FROM amounts
 	JOIN units ON units.id = amounts.unit_id
-	JOIN ingredients gap ON gap.id::text = amounts.ingredient_id
+	JOIN ingredients gap ON gap.id::text = amounts.ingredient_id::text
 	WHERE (units.dimension = ? AND gap.density_g_per_ml IS NULL)
 	   OR (units.dimension = ? AND gap.grams_per_piece IS NULL)
 	GROUP BY gap.id
