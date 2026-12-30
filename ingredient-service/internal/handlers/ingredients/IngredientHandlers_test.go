@@ -84,6 +84,8 @@ func (s *IngredientServiceMock) Create(ingredientDTO models.IngredientDTO, creat
 		return models.IngredientDTO{}, []models.IngredientDTO{ingredient}, errors.New("similar ingredients exist")
 	case "":
 		return models.IngredientDTO{}, nil, errors.New("name is empty")
+	case "invalid":
+		return models.IngredientDTO{}, nil, invalid.Error("density is wrong")
 	default:
 		return ingredient, nil, errors.New("error")
 	}
@@ -661,5 +663,20 @@ func TestIngredientUpdate_Refused(t *testing.T) {
 		h.Update(c)
 
 		assert.Equal(t, want, w.Code, name)
+	}
+}
+
+func TestIngredientCreate_InvalidValue(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := NewIngredientHandlers(&IngredientServiceMock{}, &LoggerInterfaceMock{})
+
+	for _, target := range []string{"/api/v2/ingredient", "/api/v2/ingredient?force=true"} {
+		body, _ := json.Marshal(models.IngredientDTO{Name: "invalid"})
+		w := httptest.NewRecorder()
+
+		h.Create(authedContext(w, httptest.NewRequest(http.MethodPost, target, bytes.NewReader(body))))
+
+		assert.Equal(t, http.StatusBadRequest, w.Code, target)
+		assert.JSONEq(t, `{"error":"density is wrong"}`, w.Body.String(), target)
 	}
 }

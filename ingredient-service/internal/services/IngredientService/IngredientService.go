@@ -41,7 +41,10 @@ const (
 	suggestionLimit = 10
 )
 
-// maxFactor is what the numeric(10,4) columns can hold.
+// factorDecimals is the number of decimals the numeric(10,4) columns keep.
+const factorDecimals = 4
+
+// maxFactor is the first value too large for the numeric(10,4) columns.
 var maxFactor = decimal.New(1, 6)
 
 type IngredientService struct {
@@ -105,6 +108,9 @@ func (s IngredientService) FindSingle(ingredientDTO m.IngredientDTO) (m.Ingredie
 //   - "duplicate": the normalized_name already exists (always blocks).
 //   - "similar ingredients exist": a near-duplicate exists (pg_trgm
 //     similarity > 0.6) but isn't exact; blocks unless force is true.
+//
+// It returns invalid.Error for a density or weight that cannot be stored,
+// whatever force is.
 func (s IngredientService) Create(ingredientDTO m.IngredientDTO, createdBy uuid.UUID, force bool) (m.IngredientDTO, []m.IngredientDTO, error) {
 	if ingredientDTO.ID != uuid.Nil {
 		return m.IngredientDTO{}, nil, errors.New("existing id on new element is not allowed")
@@ -112,6 +118,9 @@ func (s IngredientService) Create(ingredientDTO m.IngredientDTO, createdBy uuid.
 
 	if ingredientDTO.Name == "" {
 		return m.IngredientDTO{}, nil, errors.New("name is empty")
+	}
+	if err := checkFactors(ingredientDTO); err != nil {
+		return m.IngredientDTO{}, nil, err
 	}
 
 	exact, err := s.repo.FindByNormalizedName(ingredientDTO.Name)
@@ -144,6 +153,24 @@ func (s IngredientService) Create(ingredientDTO m.IngredientDTO, createdBy uuid.
 	}
 
 	return created.ConvertToDTO(), nil, nil
+}
+
+// checkFactors returns invalid.Error when the density or grams per piece is
+// not above 0 or does not fit its column. It looks at the value as the
+// database rounds it: 0.00001 would be stored as the 0 that Convert cannot
+// divide by.
+func checkFactors(ingredientDTO m.IngredientDTO) error {
+	for _, factor := range []*decimal.Decimal{ingredientDTO.DensityGPerMl, ingredientDTO.GramsPerPiece} {
+		if factor == nil {
+			continue
+		}
+		stored := factor.Round(factorDecimals)
+		if !stored.IsPositive() || stored.GreaterThanOrEqual(maxFactor) {
+			return invalid.Error("density and grams per piece must be above 0 and below 1000000")
+		}
+	}
+
+	return nil
 }
 
 // Suggest returns the ingredients that best match q, for a type-ahead
@@ -181,10 +208,8 @@ func (s IngredientService) Update(ingredientDTO m.IngredientDTO) (m.IngredientDT
 	if name == "" {
 		return m.IngredientDTO{}, invalid.Error("name is empty")
 	}
-	for _, factor := range []*decimal.Decimal{ingredientDTO.DensityGPerMl, ingredientDTO.GramsPerPiece} {
-		if factor != nil && (!factor.IsPositive() || factor.GreaterThanOrEqual(maxFactor)) {
-			return m.IngredientDTO{}, invalid.Error("density and grams per piece must be above 0 and below 1000000")
-		}
+	if err := checkFactors(ingredientDTO); err != nil {
+		return m.IngredientDTO{}, err
 	}
 
 	existing.Name = name
