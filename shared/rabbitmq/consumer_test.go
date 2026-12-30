@@ -320,3 +320,50 @@ func TestStart(t *testing.T) {
 		}
 	})
 }
+
+// fakeAcknowledger records how a message is answered.
+type fakeAcknowledger struct{ calls []string }
+
+func (f *fakeAcknowledger) Ack(uint64, bool) error {
+	f.calls = append(f.calls, "ack")
+	return nil
+}
+
+func (f *fakeAcknowledger) Nack(uint64, bool, bool) error {
+	f.calls = append(f.calls, "nack")
+	return nil
+}
+
+func (f *fakeAcknowledger) Reject(_ uint64, requeue bool) error {
+	f.calls = append(f.calls, "reject requeue="+strconv.FormatBool(requeue))
+	return errors.New("channel closed")
+}
+
+func TestCountRetries(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		action    rabbitmq.Action
+		want      rabbitmq.Action
+		wantCalls []string
+	}{
+		{name: "ack is left to go-rabbitmq", action: rabbitmq.Ack, want: rabbitmq.Ack},
+		{name: "discard is left to go-rabbitmq", action: rabbitmq.NackDiscard, want: rabbitmq.NackDiscard},
+		{name: "requeue is rejected, so that it counts", action: rabbitmq.NackRequeue, want: rabbitmq.Manual, wantCalls: []string{"reject requeue=true"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			ack := &fakeAcknowledger{}
+			var d rabbitmq.Delivery
+			d.Acknowledger = ack
+
+			got := countRetries(func(rabbitmq.Delivery) rabbitmq.Action { return tt.action })(d)
+
+			assert.Equal(t, tt.want, got)
+			assert.Equal(t, tt.wantCalls, ack.calls)
+		})
+	}
+}

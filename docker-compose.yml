@@ -1,5 +1,5 @@
 x-authentik: &authentik
-  image: ghcr.io/goauthentik/server:2026.8
+  image: ghcr.io/goauthentik/server:2026.11
   environment:
     AUTHENTIK_POSTGRESQL__HOST: authentik-postgres
     AUTHENTIK_POSTGRESQL__PASSWORD: authentik_pass
@@ -9,6 +9,7 @@ x-authentik: &authentik
     AUTHENTIK_ERROR_REPORTING__ENABLED: "false"
     # The same port inside and outside Docker: the address is part of every token.
     AUTHENTIK_LISTEN__HTTP: 0.0.0.0:9100
+    AUTHENTIK_WEB__BASE_URL: http://auth.localhost:9100
   volumes:
     - ./authentik/blueprints:/blueprints/cookbook:ro
     - ./authentik/local:/blueprints/cookbook-local:ro
@@ -81,7 +82,7 @@ services:
       - cookbook-network
 
   rabbitmq:
-    image: rabbitmq:3-management-alpine
+    image: rabbitmq:4.4-management-alpine
     container_name: rabbitmq
     environment:
       RABBITMQ_DEFAULT_USER: admin
@@ -144,7 +145,7 @@ services:
   # The service images contain nothing but the service, so Docker cannot run a
   # health check inside them. Traefik checks /health/live instead (see labels).
   traefik:
-    image: traefik:v3.6
+    image: traefik:v3.8
     container_name: traefik
     command:
       - "--api.insecure=true"

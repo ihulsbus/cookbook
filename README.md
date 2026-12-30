@@ -186,9 +186,9 @@ unaffected either way.
 
 ## Technology Stack
 
-- **Language**: Go 1.26+
+- **Language**: Go 1.27+
 - **Database**: PostgreSQL 18
-- **Message Queue**: RabbitMQ 3
+- **Message Queue**: RabbitMQ 4.4
 - **Object Storage**: S3
 - **Authentication**: Authentik / OAuth2 OIDC
 - **Reverse Proxy**: Traefik
@@ -198,7 +198,7 @@ unaffected either way.
 
 ### Prerequisites
 
-- Go 1.26 or later
+- Go 1.27 or later
 - Docker and Docker Compose
 - PostgreSQL 18 (or use Docker Compose)
 - MinIO or S3-compatible storage (or use Docker Compose)

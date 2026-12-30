@@ -24,7 +24,7 @@ import (
 // Keep the images in step with docker-compose.yml.
 const (
 	postgresImage = "postgres:18-alpine"
-	rabbitImage   = "rabbitmq:3-management-alpine"
+	rabbitImage   = "rabbitmq:4.4-management-alpine"
 
 	rabbitUser     = "test"
 	rabbitPassword = "test"

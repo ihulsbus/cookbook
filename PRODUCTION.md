@@ -205,6 +205,37 @@ the backup first:
 sed "s/SELECT unaccent('unaccent', /SELECT public.unaccent('public.unaccent', /" backup.sql > backup-fixed.sql
 ```
 
+### From RabbitMQ 3.13 to 4.4
+
+Needed once, for an installation that still runs `rabbitmq:3-management-alpine`.
+RabbitMQ only supports going to 4.4 through 4.2, and there is no way back, so
+make a backup first.
+
+Install the latest version of the services first. Older ones keep retrying a
+message that fails for as long as RabbitMQ 4.4 runs.
+
+1. Stop RabbitMQ, back up its data, and start it again:
+   ```bash
+   docker compose stop rabbitmq
+   sudo cp -a <DATA_DIR>/rabbitmq/data <DATA_DIR>/rabbitmq/data-3.13
+   docker compose start rabbitmq
+   ```
+   Recipes can still be saved in the meantime. Their events wait in the
+   database until RabbitMQ is back.
+2. Turn on the features that the next version expects:
+   ```bash
+   docker exec rabbitmq rabbitmqctl enable_feature_flag all
+   ```
+3. Set the image of `rabbitmq` in the compose file to
+   `rabbitmq:4.2-management-alpine`, run `docker compose up -d rabbitmq`, wait
+   until `docker compose ps` calls it healthy, and repeat step 2.
+4. Do the same with `rabbitmq:4.4-management-alpine`, step 2 included.
+5. Check that the queues are still there, and that the services are running:
+   ```bash
+   docker exec rabbitmq rabbitmqctl list_queues name type messages
+   docker compose ps
+   ```
+
 ## Afterwards
 
 - MinIO's console and RabbitMQ's management page only listen on the server
