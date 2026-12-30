@@ -10,6 +10,7 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/google/uuid"
+	"github.com/ihulsbus/cookbook/shared/changelog"
 	m "github.com/ihulsbus/cookbook/shared/models"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
@@ -25,6 +26,23 @@ var (
 		ShortName: "u",
 	}
 )
+
+// testUser makes every change.
+var testUser = uuid.New()
+
+// expectLock expects unit to be read for the change log, with another factor.
+func expectLock(mock sqlmock.Sqlmock) {
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "units" WHERE id = $1 AND "units"."deleted_at" IS NULL LIMIT $2 FOR UPDATE`)).
+		WithArgs(unit.ID, 1).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "full_name", "short_name", "dimension", "to_base"}).
+			AddRow(unit.ID, unit.FullName, unit.ShortName, unit.Dimension, "7.500000"))
+}
+
+func expectLog(mock sqlmock.Sqlmock, action changelog.Action) *sqlmock.ExpectedExec {
+	return mock.ExpectExec(`INSERT INTO "change_log"`).
+		WithArgs(sqlmock.AnyArg(), changelog.KindUnit, sqlmock.AnyArg(), unit.FullName, action, testUser, sqlmock.AnyArg(), sqlmock.AnyArg()).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+}
 
 func newMockDatabase(t *testing.T) (*gorm.DB, sqlmock.Sqlmock) {
 
@@ -184,11 +202,13 @@ func TestUnitCreate_OK(t *testing.T) {
 		).
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).
 			AddRow(unit.ID))
+	expectLog(mock, changelog.Action("created"))
 	mock.ExpectCommit()
-	result, err := r.Create(unit)
+	result, err := r.Create(unit, testUser)
 
 	assert.NoError(t, err)
 	assert.IsType(t, m.Unit{}, result)
+	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
 func TestUnitCreate_Err(t *testing.T) {
@@ -210,7 +230,7 @@ func TestUnitCreate_Err(t *testing.T) {
 		WillReturnError(errors.New("error"))
 	mock.ExpectRollback()
 
-	_, err := r.Create(unit)
+	_, err := r.Create(unit, testUser)
 
 	assert.Error(t, err)
 	assert.EqualError(t, err, "error")
@@ -221,6 +241,7 @@ func TestUnitUpdate_OK(t *testing.T) {
 	r := NewUnitRepository(db)
 
 	mock.ExpectBegin()
+	expectLock(mock)
 	mock.ExpectExec(regexp.QuoteMeta(`UPDATE "units" SET "full_name"=$1,"short_name"=$2,"dimension"=$3,"to_base"=$4,"updated_at"=$5 WHERE "units"."deleted_at" IS NULL AND "id" = $6`)).
 		WithArgs(
 			unit.FullName,
@@ -231,11 +252,13 @@ func TestUnitUpdate_OK(t *testing.T) {
 			unit.ID,
 		).
 		WillReturnResult(sqlmock.NewResult(1, 1))
+	expectLog(mock, changelog.Action("changed"))
 	mock.ExpectCommit()
-	result, err := r.Update(unit)
+	result, err := r.Update(unit, testUser)
 
 	assert.NoError(t, err)
 	assert.IsType(t, m.Unit{}, result)
+	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
 func TestUnitUpdate_Err(t *testing.T) {
@@ -243,6 +266,7 @@ func TestUnitUpdate_Err(t *testing.T) {
 	r := NewUnitRepository(db)
 
 	mock.ExpectBegin()
+	expectLock(mock)
 	mock.ExpectExec(regexp.QuoteMeta(`UPDATE "units" SET "full_name"=$1,"short_name"=$2,"dimension"=$3,"to_base"=$4,"updated_at"=$5 WHERE "units"."deleted_at" IS NULL AND "id" = $6`)).
 		WithArgs(
 			unit.FullName,
@@ -255,7 +279,7 @@ func TestUnitUpdate_Err(t *testing.T) {
 		WillReturnError(errors.New("error"))
 	mock.ExpectRollback()
 
-	_, err := r.Update(unit)
+	_, err := r.Update(unit, testUser)
 
 	assert.Error(t, err)
 	assert.EqualError(t, err, "error")
@@ -265,10 +289,11 @@ func TestUnitUpdate_Duplicate(t *testing.T) {
 	db, mock := newMockDatabase(t)
 
 	mock.ExpectBegin()
+	expectLock(mock)
 	mock.ExpectExec(`UPDATE "units"`).WillReturnError(&pgconn.PgError{Code: pgUniqueViolation})
 	mock.ExpectRollback()
 
-	_, err := NewUnitRepository(db).Update(unit)
+	_, err := NewUnitRepository(db).Update(unit, testUser)
 
 	assert.EqualError(t, err, "duplicate")
 }
@@ -278,17 +303,20 @@ func TestUnitDelete_OK(t *testing.T) {
 	r := NewUnitRepository(db)
 
 	mock.ExpectBegin()
+	expectLock(mock)
 	mock.ExpectExec(regexp.QuoteMeta(`UPDATE "units" SET "deleted_at"=$1 WHERE "units"."id" = $2 AND "units"."deleted_at" IS NULL`)).
 		WithArgs(
 			sqlmock.AnyArg(),
 			unit.ID,
 		).
 		WillReturnResult(sqlmock.NewResult(1, 1))
+	expectLog(mock, changelog.Action("deleted"))
 	mock.ExpectCommit()
 
-	err := r.Delete(unit)
+	err := r.Delete(unit, testUser)
 
 	assert.NoError(t, err)
+	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
 func TestUnitDelete_Err(t *testing.T) {
@@ -296,6 +324,7 @@ func TestUnitDelete_Err(t *testing.T) {
 	r := NewUnitRepository(db)
 
 	mock.ExpectBegin()
+	expectLock(mock)
 	mock.ExpectExec(regexp.QuoteMeta(`UPDATE "units" SET "deleted_at"=$1 WHERE "units"."id" = $2 AND "units"."deleted_at" IS NULL`)).
 		WithArgs(
 			sqlmock.AnyArg(),
@@ -304,7 +333,7 @@ func TestUnitDelete_Err(t *testing.T) {
 		WillReturnError(errors.New("error"))
 	mock.ExpectRollback()
 
-	err := r.Delete(unit)
+	err := r.Delete(unit, testUser)
 
 	assert.Error(t, err)
 	assert.EqualError(t, err, "error")
@@ -324,5 +353,36 @@ func TestUnitFindByIDs(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Len(t, got, 1)
 	assert.Equal(t, b, got[0].ID)
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestUnitChangeIsLoggedOrRolledBack(t *testing.T) {
+	db, mock := newMockDatabase(t)
+	mock.ExpectBegin()
+	expectLock(mock)
+	mock.ExpectExec(`UPDATE "units"`).WillReturnResult(sqlmock.NewResult(1, 1))
+	expectLog(mock, changelog.ActionChanged).WillReturnError(errors.New("disk full"))
+	mock.ExpectRollback()
+
+	_, err := NewUnitRepository(db).Update(unit, testUser)
+
+	assert.EqualError(t, err, "write change log: disk full")
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestUnitCreateDefaults(t *testing.T) {
+	db, mock := newMockDatabase(t)
+	insert := func() *sqlmock.ExpectedQuery {
+		return mock.ExpectQuery(`INSERT INTO "units" .* ON CONFLICT DO NOTHING RETURNING "id"`)
+	}
+	mock.ExpectBegin()
+	insert().WillReturnRows(sqlmock.NewRows([]string{"id"})) // exists already, so there is nothing to log
+	insert().WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(uuid.New()))
+	mock.ExpectExec(`INSERT INTO "change_log"`).
+		WithArgs(sqlmock.AnyArg(), changelog.KindUnit, sqlmock.AnyArg(), "Cup", changelog.ActionCreated, nil, sqlmock.AnyArg(), sqlmock.AnyArg()).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit()
+
+	assert.NoError(t, NewUnitRepository(db).CreateDefaults([]m.Unit{{FullName: "Gram"}, {FullName: "Cup"}}))
 	assert.NoError(t, mock.ExpectationsWereMet())
 }

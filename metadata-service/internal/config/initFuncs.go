@@ -3,11 +3,13 @@ package config
 import (
 	"fmt"
 	"metadata-service/internal/helpers"
-	tr "metadata-service/internal/repositories/tag"
+	"metadata-service/internal/named"
+	nr "metadata-service/internal/repositories/named"
 	"strings"
 	"time"
 
 	az "github.com/ihulsbus/cookbook/shared/authz"
+	"github.com/ihulsbus/cookbook/shared/changelog"
 	"github.com/ihulsbus/cookbook/shared/models"
 	"gorm.io/gorm/clause"
 
@@ -95,11 +97,18 @@ func initDatabase() {
 		&models.CuisineType{},
 		&models.DifficultyLevel{},
 		&models.RecipeMetadata{},
+		&nr.SeededDefault{},
 	); err != nil {
 		Logger.Fatalf("Error while automigrating database: %s", err.Error())
 	}
-	if err := tr.PreventDuplicates(DatabaseClient); err != nil {
-		Logger.Fatalf("Error while preventing duplicate tags: %s", err.Error())
+	// Before anything that changes shared data, because that is logged.
+	if err := changelog.AutoMigrate(DatabaseClient); err != nil {
+		Logger.Fatalf("Error while automigrating the change log: %s", err.Error())
+	}
+	for _, kind := range []named.Kind{named.Tag, named.Category, named.Cuisine} {
+		if err := nr.PreventDuplicates(DatabaseClient, kind); err != nil {
+			Logger.Fatalf("Error while preventing duplicates in %s: %s", kind.Table, err.Error())
+		}
 	}
 	// recipe_access projection is kept current by Projector's RabbitMQ
 	// consumer, not by calling recipe-service at startup.
@@ -110,33 +119,20 @@ func initDatabase() {
 	Logger.Info("connected!")
 }
 
-func initCategories() {
-	if err := DatabaseClient.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Clauses(clause.OnConflict{
-			DoNothing: true,
-		}).Create(models.DefaultCategories).Error; err != nil {
-			return err
-		}
-
-		return nil
-
-	}); err != nil {
-		Logger.Fatalf("Error while creating units: %v", err)
+// initDefaultNames adds the default categories and cuisines, each of them once.
+func initDefaultNames() {
+	var categories, cuisines []string
+	for _, category := range models.DefaultCategories {
+		categories = append(categories, category.Name)
 	}
-}
-
-func initCuisineTypes() {
-	if err := DatabaseClient.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Clauses(clause.OnConflict{
-			DoNothing: true,
-		}).Create(models.DefaultCuisineTypes).Error; err != nil {
-			return err
-		}
-
-		return nil
-
-	}); err != nil {
-		Logger.Fatalf("Error while creating units: %v", err)
+	for _, cuisine := range models.DefaultCuisineTypes {
+		cuisines = append(cuisines, cuisine.Name)
+	}
+	if err := nr.SeedDefaults(DatabaseClient, named.Category, categories); err != nil {
+		Logger.Fatalf("Error while adding default categories: %v", err)
+	}
+	if err := nr.SeedDefaults(DatabaseClient, named.Cuisine, cuisines); err != nil {
+		Logger.Fatalf("Error while adding default cuisines: %v", err)
 	}
 }
 

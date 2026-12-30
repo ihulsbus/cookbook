@@ -5,6 +5,7 @@ go 1.27.5
 require (
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/google/uuid v1.6.0
+	github.com/ihulsbus/cookbook/shared/changelog v0.0.1
 	github.com/ihulsbus/cookbook/shared/http v0.0.1
 	github.com/ihulsbus/cookbook/shared/models v0.0.1
 	github.com/ihulsbus/cookbook/shared/rabbitmq v0.0.1
@@ -107,6 +108,8 @@ require (
 	google.golang.org/protobuf v1.36.12 // indirect
 	gorm.io/gorm v1.31.2 // indirect
 )
+
+replace github.com/ihulsbus/cookbook/shared/changelog => ../shared/changelog
 
 replace github.com/ihulsbus/cookbook/shared/http => ../shared/http
 

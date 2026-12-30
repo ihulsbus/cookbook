@@ -14,6 +14,7 @@ import (
 
 type IngredientRepository interface {
 	FindAll(pagination m.PaginationRequest, query string) ([]m.Ingredient, int64, error)
+	FindGaps(pagination m.PaginationRequest, query string) ([]m.IngredientGap, int64, error)
 	FindByIDs(ids []uuid.UUID) ([]m.Ingredient, error)
 	FindSingle(ingredient m.Ingredient) (m.Ingredient, error)
 	FindByName(name string) (m.Ingredient, error)
@@ -22,8 +23,8 @@ type IngredientRepository interface {
 	FindSimilar(name string, limit int) ([]m.Ingredient, error)
 	FindSuggestions(name string, limit int) ([]m.Ingredient, error)
 	Create(ingredient m.Ingredient) (m.Ingredient, error)
-	Update(ingredient m.Ingredient) (m.Ingredient, error)
-	Delete(ingredient m.Ingredient) error
+	Update(ingredient m.Ingredient, by uuid.UUID) (m.Ingredient, error)
+	Delete(ingredient m.Ingredient, by uuid.UUID) error
 }
 
 // IngredientUsage counts the recipes whose amounts reference an
@@ -71,6 +72,25 @@ func (s IngredientService) FindAll(pagination m.PaginationRequest, query string)
 
 	return m.PaginatedResponse[m.IngredientDTO]{
 		Data:       m.Ingredient{}.ConvertAllToDTO(ingredients),
+		Pagination: m.NewPaginationMetadata(pagination.Page, pagination.Limit, total),
+	}, nil
+}
+
+// FindGaps returns a page of the ingredients without a density or weight that
+// recipes need, the most needed first, each with the number of those recipes.
+// That number includes private recipes, so it is for admins only.
+func (s IngredientService) FindGaps(pagination m.PaginationRequest, query string) (m.PaginatedResponse[m.IngredientDTO], error) {
+	gaps, total, err := s.repo.FindGaps(pagination, strings.TrimSpace(query))
+	if err != nil {
+		return m.PaginatedResponse[m.IngredientDTO]{}, errors.New("internal server error")
+	}
+
+	data := make([]m.IngredientDTO, len(gaps))
+	for i, gap := range gaps {
+		data[i] = gap.ConvertToDTO()
+	}
+	return m.PaginatedResponse[m.IngredientDTO]{
+		Data:       data,
 		Pagination: m.NewPaginationMetadata(pagination.Page, pagination.Limit, total),
 	}, nil
 }
@@ -192,10 +212,11 @@ func (s IngredientService) Suggest(q string) ([]m.IngredientDTO, error) {
 	return m.Ingredient{}.ConvertAllToDTO(found), nil
 }
 
-// Update replaces the name, density and grams per piece of an ingredient. A
+// Update replaces the name, density and grams per piece of an ingredient on
+// behalf of user by. A
 // density or weight that is left out is cleared. It returns invalid.Error for
 // values that cannot be stored and "duplicate" when the name is taken.
-func (s IngredientService) Update(ingredientDTO m.IngredientDTO) (m.IngredientDTO, error) {
+func (s IngredientService) Update(ingredientDTO m.IngredientDTO, by uuid.UUID) (m.IngredientDTO, error) {
 	existing, err := s.repo.FindSingle(ingredientDTO.ConvertFromDTO())
 	if err != nil {
 		if err.Error() == "not found" {
@@ -216,7 +237,7 @@ func (s IngredientService) Update(ingredientDTO m.IngredientDTO) (m.IngredientDT
 	existing.DensityGPerMl = ingredientDTO.DensityGPerMl
 	existing.GramsPerPiece = ingredientDTO.GramsPerPiece
 
-	updated, err := s.repo.Update(existing)
+	updated, err := s.repo.Update(existing, by)
 	if err != nil {
 		if err.Error() == "duplicate" {
 			return m.IngredientDTO{}, err
@@ -227,14 +248,14 @@ func (s IngredientService) Update(ingredientDTO m.IngredientDTO) (m.IngredientDT
 	return updated.ConvertToDTO(), nil
 }
 
-// Delete removes an ingredient from the catalog. It returns *inuse.Error
+// Delete removes an ingredient from the catalog on behalf of user by. It returns *inuse.Error
 // (mapped to 409 by the handler) when any recipe still uses it.
 //
 // The usage check and the delete are not one transaction, so an amount
 // created in between can still slip through; the window is tiny and the
 // effect (an amount pointing at a removed ingredient) is no worse than
 // before this check existed.
-func (s IngredientService) Delete(ingredientDTO m.IngredientDTO) error {
+func (s IngredientService) Delete(ingredientDTO m.IngredientDTO, by uuid.UUID) error {
 
 	_, err := s.FindSingle(ingredientDTO)
 	if err != nil {
@@ -249,7 +270,7 @@ func (s IngredientService) Delete(ingredientDTO m.IngredientDTO) error {
 		return &inuse.Error{Entity: "ingredient", RecipeCount: count}
 	}
 
-	err = s.repo.Delete(ingredientDTO.ConvertFromDTO())
+	err = s.repo.Delete(ingredientDTO.ConvertFromDTO(), by)
 	if err != nil {
 		return err
 	}

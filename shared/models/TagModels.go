@@ -14,8 +14,8 @@ type Tag struct {
 	UpdatedAt time.Time      `gorm:"autoUpdateTime"`
 	DeletedAt gorm.DeletedAt `gorm:"index"`
 	// normalized_name has no Go field on purpose, as in Ingredient: it is a
-	// generated column with a unique index. See metadata-service's
-	// PreventDuplicates.
+	// generated column with a unique index, also on categories and cuisine
+	// types. See metadata-service's PreventDuplicates.
 }
 
 func (t Tag) ConvertToDTO() TagDTO {
@@ -38,9 +38,6 @@ func (t Tag) ConvertAllToDTO(tags []Tag) []TagDTO {
 type TagDTO struct {
 	ID   uuid.UUID `json:"id,omitempty" binding:"uuid"` // ID can be omitted for create operations
 	Name string    `json:"name" binding:"required,min=1,max=100"`
-	// RecipeCount is only set in the tag list of an admin, because it includes
-	// private recipes. Read-only.
-	RecipeCount *int64 `json:"recipe_count,omitempty"`
 }
 
 func (t TagDTO) ConvertFromDTO() Tag {

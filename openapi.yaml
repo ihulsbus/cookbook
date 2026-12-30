@@ -161,6 +161,88 @@ paths:
           $ref: '#/components/responses/Too-large'
         '502':
           $ref: '#/components/responses/Save-failed'
+  /bff/admin/problems:
+    get:
+      summary: Data to fix
+      tags:
+        - bff
+      operationId: get-admin-problems
+      description: >-
+        How many entries have incomplete data, for each kind of problem.
+        Admins only. A number that could not be loaded is left out; the
+        others are not affected.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [problems]
+                properties:
+                  problems:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminProblem'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Insufficient-permissions'
+  /bff/admin/changes:
+    get:
+      summary: Change log of all shared data
+      tags:
+        - bff
+      operationId: get-admin-changes
+      description: >-
+        Who changed ingredients, units, tags, categories and cuisines, newest
+        first. Admins only. Returns at most 50 changes; pass `next` as
+        `before` for the ones after that.
+      parameters:
+        - $ref: '#/components/parameters/ChangeKindParam'
+        - $ref: '#/components/parameters/ChangeSubjectParam'
+        - $ref: '#/components/parameters/ChangeUserParam'
+        - $ref: '#/components/parameters/ChangeFromParam'
+        - $ref: '#/components/parameters/ChangeUntilParam'
+        - $ref: '#/components/parameters/ChangeBeforeParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangePage'
+        '400':
+          $ref: '#/components/responses/Bad-request'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Insufficient-permissions'
+        '502':
+          $ref: '#/components/responses/Bad-gateway'
+  /bff/admin/changes/users:
+    get:
+      summary: Users in the change log
+      tags:
+        - bff
+      operationId: get-admin-change-users
+      description: Everyone who changed shared data, by name. Admins only.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ChangeUser'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Insufficient-permissions'
+        '502':
+          $ref: '#/components/responses/Bad-gateway'
   /recipe:
     get:
       summary: Get all recipes
@@ -1328,6 +1410,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Insufficient-permissions'
+        '404':
+          $ref: '#/components/responses/Not-Found'
         '500':
           $ref: '#/components/responses/Internal-server-error'
       operationId: get-tag
@@ -1414,6 +1498,41 @@ paths:
             schema:
               type: object
               properties: {}
+  '/metadata/tag/{TagID}/merge':
+    parameters:
+      - $ref: '#/components/parameters/TagID'
+    post:
+      summary: Merge a tag into another
+      tags:
+        - tag
+      operationId: merge-tag
+      description: >-
+        Every recipe with this tag gets the one in `into` instead, and this one
+        is deleted. A recipe that has both keeps one. All or nothing, and it
+        cannot be undone. Admins only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MergeRequest'
+      responses:
+        '200':
+          description: The tag that was kept
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tag'
+        '400':
+          $ref: '#/components/responses/Bad-request'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Insufficient-permissions'
+        '404':
+          $ref: '#/components/responses/Not-Found'
+        '500':
+          $ref: '#/components/responses/Internal-server-error'
   /metadata/recipe:
     get:
       summary: Get all recipe metadata
@@ -1673,7 +1792,9 @@ paths:
         '500':
           $ref: '#/components/responses/Internal-server-error'
       operationId: delete-recipe-metadata
-      description: Delete a category
+      description: >-
+        Delete a category and remove it from every recipe. Admins only. Its
+        name can be used again afterwards.
       requestBody:
         description: No body required
         content:
@@ -1720,7 +1841,7 @@ paths:
       operationId: get-all-category
       x-stoplight:
         id: mff4qvq8w7ykb
-      description: Retrieves categories known to the API in a paginated format
+      description: Retrieves categories known to the API in a paginated format, sorted by name
       requestBody:
         description: 'No Body. '
         content:
@@ -1750,12 +1871,17 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Insufficient-permissions'
+        '409':
+          $ref: '#/components/responses/Category-conflict'
         '500':
           $ref: '#/components/responses/Internal-server-error'
       operationId: create-category
       x-stoplight:
         id: sgcxok5m1k4ib
-      description: Create a category
+      description: >-
+        Create a category. Admins only. A name that differs from an existing
+        one only in case, accents or whitespace is refused with a 409 that
+        returns the existing category.
       requestBody:
         content:
           application/json:
@@ -1826,6 +1952,10 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Insufficient-permissions'
+        '404':
+          $ref: '#/components/responses/Not-Found'
+        '409':
+          $ref: '#/components/responses/Category-conflict'
         '500':
           $ref: '#/components/responses/Internal-server-error'
       operationId: update-category
@@ -1841,7 +1971,9 @@ paths:
               Example 1:
                 value:
                   name: category
-      description: Updates a category
+      description: >-
+        Rename a category on every recipe that has it. Admins only. A 409
+        returns the category that already has the name.
     delete:
       summary: Delete category
       tags:
@@ -1868,6 +2000,41 @@ paths:
             schema:
               type: object
               properties: {}
+  '/metadata/category/{CategoryID}/merge':
+    parameters:
+      - $ref: '#/components/parameters/CategoryID'
+    post:
+      summary: Merge a category into another
+      tags:
+        - category
+      operationId: merge-category
+      description: >-
+        Every recipe with this category gets the one in `into` instead, and this one
+        is deleted. A recipe that has both keeps one. All or nothing, and it
+        cannot be undone. Admins only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MergeRequest'
+      responses:
+        '200':
+          description: The category that was kept
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Category'
+        '400':
+          $ref: '#/components/responses/Bad-request'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Insufficient-permissions'
+        '404':
+          $ref: '#/components/responses/Not-Found'
+        '500':
+          $ref: '#/components/responses/Internal-server-error'
   /metadata/cuisinetype:
     get:
       summary: Get all cuisinetypes
@@ -1905,7 +2072,7 @@ paths:
       operationId: get-all-cuisinetype
       x-stoplight:
         id: weslv0rrj8xh0
-      description: Get all cuisinetypes known to the API in a paginated format
+      description: Get all cuisinetypes known to the API in a paginated format, sorted by name
       requestBody:
         description: No body
         content:
@@ -1916,7 +2083,7 @@ paths:
     post:
       summary: Create cuisinetype
       tags:
-        - category
+        - cuisinetype
       responses:
         '201':
           description: Created
@@ -1935,12 +2102,17 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Insufficient-permissions'
+        '409':
+          $ref: '#/components/responses/Cuisine-conflict'
         '500':
           $ref: '#/components/responses/Internal-server-error'
       operationId: create-cuisinetype
       x-stoplight:
         id: ec0fxvyzmz7mk
-      description: Create a cuisinetype
+      description: >-
+        Create a cuisinetype. Admins only. A name that differs from an
+        existing one only in case, accents or whitespace is refused with a
+        409 that returns the existing cuisine.
       requestBody:
         description: 'Creates a cuisinetype. ID field must be omitted. If presented, field will be ignored'
         content:
@@ -2013,12 +2185,18 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Insufficient-permissions'
+        '404':
+          $ref: '#/components/responses/Not-Found'
+        '409':
+          $ref: '#/components/responses/Cuisine-conflict'
         '500':
           $ref: '#/components/responses/Internal-server-error'
       operationId: update-cuisinetype
       x-stoplight:
         id: zbla206sqss12
-      description: Update a cuisinetype definition
+      description: >-
+        Rename a cuisine on every recipe that has it. Admins only. A 409
+        returns the cuisine that already has the name.
       requestBody:
         description: 'Updates a cuisinetype. ID field must be omitted. If presented, field will be ignored'
         content:
@@ -2042,12 +2220,17 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Insufficient-permissions'
+        '409':
+          $ref: '#/components/responses/In-use'
         '500':
           $ref: '#/components/responses/Internal-server-error'
       operationId: delete-cuisinetype
       x-stoplight:
         id: eamar6qlp22xe
-      description: Delete a cuisinetype
+      description: >-
+        Delete a cuisine. Admins only. Every recipe needs one, so a cuisine
+        that recipes use is refused with a 409; merge it into another one
+        instead. Its name can be used again afterwards.
       requestBody:
         description: No body
         content:
@@ -2055,6 +2238,98 @@ paths:
             schema:
               type: object
               properties: {}
+  '/metadata/cuisinetype/{CuisineTypeID}/merge':
+    parameters:
+      - $ref: '#/components/parameters/CuisineTypeID'
+    post:
+      summary: Merge a cuisine into another
+      tags:
+        - cuisinetype
+      operationId: merge-cuisinetype
+      description: >-
+        Every recipe with this cuisine gets the one in `into` instead, and this one
+        is deleted. All or nothing, and it
+        cannot be undone. Admins only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MergeRequest'
+      responses:
+        '200':
+          description: The cuisine that was kept
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CuisineType'
+        '400':
+          $ref: '#/components/responses/Bad-request'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Insufficient-permissions'
+        '404':
+          $ref: '#/components/responses/Not-Found'
+        '500':
+          $ref: '#/components/responses/Internal-server-error'
+  /metadata/changes:
+    get:
+      summary: Change log of tags, categories and cuisines
+      tags:
+        - metadata
+      operationId: get-metadata-changes
+      description: >-
+        Who changed tags, categories and cuisines, newest first. Admins only.
+        The frontend uses GET /bff/admin/changes, which combines all logs.
+      parameters:
+        - $ref: '#/components/parameters/ChangeKindParam'
+        - $ref: '#/components/parameters/ChangeSubjectParam'
+        - $ref: '#/components/parameters/ChangeUserParam'
+        - $ref: '#/components/parameters/ChangeFromParam'
+        - $ref: '#/components/parameters/ChangeUntilParam'
+        - $ref: '#/components/parameters/ChangeBeforeParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Change'
+        '400':
+          $ref: '#/components/responses/Bad-request'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Insufficient-permissions'
+        '500':
+          $ref: '#/components/responses/Internal-server-error'
+  /metadata/changes/users:
+    get:
+      summary: Users in the change log of tags, categories and cuisines
+      tags:
+        - metadata
+      operationId: get-metadata-change-users
+      description: IDs of everyone who changed a tag, category or cuisine. Admins only.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+                  format: uuid
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Insufficient-permissions'
+        '500':
+          $ref: '#/components/responses/Internal-server-error'
   /metadata/difficultylevel:
     get:
       summary: Get all difficultylevels
@@ -2601,6 +2876,16 @@ paths:
           description: Only ingredients whose name contains this text, whatever the case and accents.
           schema:
             type: string
+        - name: missing
+          in: query
+          description: >-
+            Only ingredients without a value that recipes need: a density when
+            a recipe measures them by volume, or a weight per piece when it
+            counts them. They are sorted by the number of those recipes,
+            missing_in_recipes. Admins only. Any value but true is refused.
+          schema:
+            type: string
+            enum: ['true']
       responses:
         '200':
           description: OK
@@ -2697,6 +2982,63 @@ paths:
               Example 1:
                 value:
                   name: Asparagus
+  /ingredient/changes:
+    get:
+      summary: Change log of ingredients and units
+      tags:
+        - ingredient
+      operationId: get-ingredient-changes
+      description: >-
+        Who changed ingredients and units, newest first. Admins only.
+        The frontend uses GET /bff/admin/changes, which combines all logs.
+      parameters:
+        - $ref: '#/components/parameters/ChangeKindParam'
+        - $ref: '#/components/parameters/ChangeSubjectParam'
+        - $ref: '#/components/parameters/ChangeUserParam'
+        - $ref: '#/components/parameters/ChangeFromParam'
+        - $ref: '#/components/parameters/ChangeUntilParam'
+        - $ref: '#/components/parameters/ChangeBeforeParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Change'
+        '400':
+          $ref: '#/components/responses/Bad-request'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Insufficient-permissions'
+        '500':
+          $ref: '#/components/responses/Internal-server-error'
+  /ingredient/changes/users:
+    get:
+      summary: Users in the change log of ingredients and units
+      tags:
+        - ingredient
+      operationId: get-ingredient-change-users
+      description: IDs of everyone who changed an ingredient or unit. Admins only.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+                  format: uuid
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Insufficient-permissions'
+        '500':
+          $ref: '#/components/responses/Internal-server-error'
   /ingredient/suggest:
     get:
       summary: Suggest similar ingredients
@@ -3514,7 +3856,7 @@ components:
       properties:
         part:
           type: string
-          enum: [metadata, images, ingredient_names, owners, filter]
+          enum: [metadata, images, ingredient_names, owners, filter, users]
         message:
           type: string
     RecipeCard:
@@ -3742,6 +4084,14 @@ components:
           type: string
           format: date-time
           description: When the ingredient was last updated (KIT-39). Read-only.
+        missing_in_recipes:
+          type: integer
+          format: int64
+          readOnly: true
+          description: >-
+            Number of recipes that need a density or weight this ingredient
+            does not have, including private ones and those in the trash.
+            Only returned by GET /ingredient?missing=true.
     Unit:
       type: object
       examples:
@@ -3897,7 +4247,16 @@ components:
           description: ID of a category
         name:
           type: string
+          minLength: 1
+          maxLength: 100
           description: Name of a category
+        recipe_count:
+          type: integer
+          format: int64
+          readOnly: true
+          description: >-
+            Number of recipes with this category, including private ones and those
+            in the trash. Only returned to admins, by GET /metadata/category.
     CuisineType:
       type: object
       x-stoplight:
@@ -3918,7 +4277,16 @@ components:
           description: ID of a cuisine type
         name:
           type: string
+          minLength: 1
+          maxLength: 100
           description: name of a cuisine type
+        recipe_count:
+          type: integer
+          format: int64
+          readOnly: true
+          description: >-
+            Number of recipes with this cuisine, including private ones and those
+            in the trash. Only returned to admins, by GET /metadata/cuisinetype.
     DifficultyLevel:
       type: object
       x-stoplight:
@@ -4162,6 +4530,159 @@ components:
           type: string
         tag:
           $ref: '#/components/schemas/Tag'
+    CategoryConflict:
+      title: CategoryConflict
+      type: object
+      description: Returned when a category with the same name already exists. `category` is the one that has it.
+      examples:
+        - error: category already exists
+          category:
+            id: f6985444-1d5d-4ce6-a778-3e5383ee19bb
+            name: Soup
+      required:
+        - error
+        - category
+      properties:
+        error:
+          type: string
+        category:
+          $ref: '#/components/schemas/Category'
+    CuisineConflict:
+      title: CuisineConflict
+      type: object
+      description: Returned when a cuisine with the same name already exists. `cuisine` is the one that has it.
+      examples:
+        - error: cuisine already exists
+          cuisine:
+            id: f6985444-1d5d-4ce6-a778-3e5383ee19bb
+            name: Italian
+      required:
+        - error
+        - cuisine
+      properties:
+        error:
+          type: string
+        cuisine:
+          $ref: '#/components/schemas/CuisineType'
+    MergeRequest:
+      title: MergeRequest
+      type: object
+      required: [into]
+      properties:
+        into:
+          type: string
+          format: uuid
+          description: ID of the entry to keep
+    AdminProblem:
+      title: AdminProblem
+      type: object
+      description: A kind of incomplete data. `missing_values` are ingredients without a density or weight that recipes need.
+      required: [kind]
+      properties:
+        kind:
+          type: string
+          enum: [missing_values]
+        count:
+          type: integer
+          format: int64
+          description: Number of entries to fix. Left out when it could not be loaded.
+    ChangedValue:
+      title: ChangedValue
+      type: object
+      description: One value that changed. A side without a value is left out.
+      required: [field]
+      properties:
+        field:
+          type: string
+          description: >-
+            name, density_g_per_ml, grams_per_piece, short_name, dimension,
+            to_base, or merged_into with the name of the entry that was kept
+        old:
+          type: string
+        new:
+          type: string
+    Change:
+      title: Change
+      type: object
+      description: One change of shared data
+      examples:
+        - id: 0197a0aa-0000-7000-8000-000000000001
+          kind: ingredient
+          subject_id: d95751c7-6cf3-4a24-8e60-620121d7b050
+          subject_name: Flour
+          action: changed
+          user_id: 23582396-12a3-425b-a597-8a22052823da
+          changes:
+            - field: density_g_per_ml
+              old: '0.5'
+              new: '0.53'
+          created_at: '2026-01-31T12:00:00Z'
+      required: [id, kind, subject_id, subject_name, action, user_id, changes, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Ordered by time
+        kind:
+          $ref: '#/components/schemas/ChangeKind'
+        subject_id:
+          type: string
+          format: uuid
+        subject_name:
+          type: string
+          description: Name of the entry after the change
+        action:
+          type: string
+          enum: [created, renamed, changed, merged, deleted]
+        user_id:
+          type: [string, 'null']
+          format: uuid
+          description: Null for changes by the system itself, such as defaults
+        user_name:
+          type: string
+          description: >-
+            Only returned by GET /bff/admin/changes. "System" for changes by
+            the system, "Unknown user" for a user that no longer exists, and
+            empty when the name could not be loaded.
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChangedValue'
+        created_at:
+          type: string
+          format: date-time
+    ChangeKind:
+      title: ChangeKind
+      type: string
+      enum: [ingredient, unit, tag, category, cuisine]
+    ChangePage:
+      title: ChangePage
+      type: object
+      required: [data, warnings]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Change'
+        next:
+          type: string
+          format: uuid
+          description: Pass this as `before` for the next page. Left out on the last page.
+        warnings:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecipeWarning'
+    ChangeUser:
+      title: ChangeUser
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: '"Unknown user" for a user that no longer exists, and empty when the name could not be loaded'
     IngredientConflict:
       title: IngredientConflict
       type: object
@@ -4583,6 +5104,52 @@ components:
       schema:
         type: string
       description: Comma-separated UUIDs, at most 100. Returns these entries on one page, leaving out unknown ones.
+    ChangeKindParam:
+      name: kind
+      in: query
+      required: false
+      schema:
+        $ref: '#/components/schemas/ChangeKind'
+      description: Only changes of this kind of data
+    ChangeSubjectParam:
+      name: subject
+      in: query
+      required: false
+      schema:
+        type: string
+        format: uuid
+      description: Only changes of the entry with this ID
+    ChangeUserParam:
+      name: user
+      in: query
+      required: false
+      schema:
+        type: string
+      description: Only changes by the user with this ID, or by the system itself with `system`
+    ChangeFromParam:
+      name: from
+      in: query
+      required: false
+      schema:
+        type: string
+        format: date-time
+      description: Only changes from this moment on
+    ChangeUntilParam:
+      name: until
+      in: query
+      required: false
+      schema:
+        type: string
+        format: date-time
+      description: Only changes before this moment
+    ChangeBeforeParam:
+      name: before
+      in: query
+      required: false
+      schema:
+        type: string
+        format: uuid
+      description: Only changes older than the one with this ID, for the next page
     TargetType:
       name: TargetType
       in: path
@@ -4699,6 +5266,18 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/TagConflict'
+    Category-conflict:
+      description: Response when a category with the same name, ignoring case, accents and whitespace, already exists
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CategoryConflict'
+    Cuisine-conflict:
+      description: Response when a cuisine with the same name, ignoring case, accents and whitespace, already exists
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CuisineConflict'
     Not-Found:
       description: Response when requested resource is not found
       content:
@@ -4731,8 +5310,8 @@ components:
               value: insufficient permissions
     In-use:
       description: >-
-        Returned when deleting an ingredient or unit that recipes still
-        use (trashed recipes included). Nothing is deleted.
+        Returned when deleting an ingredient, unit or cuisine that recipes
+        still use (trashed recipes included). Nothing is deleted.
       content:
         application/json:
           schema:

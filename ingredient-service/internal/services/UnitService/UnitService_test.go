@@ -58,7 +58,7 @@ func (UnitRepositoryMock) FindSingle(unitInput m.Unit) (m.Unit, error) {
 	}
 }
 
-func (UnitRepositoryMock) Create(unitInput m.Unit) (m.Unit, error) {
+func (UnitRepositoryMock) Create(unitInput m.Unit, by uuid.UUID) (m.Unit, error) {
 	switch unitInput.FullName {
 	case "create":
 		return unit, nil
@@ -67,7 +67,7 @@ func (UnitRepositoryMock) Create(unitInput m.Unit) (m.Unit, error) {
 	}
 }
 
-func (UnitRepositoryMock) Update(unitInput m.Unit) (m.Unit, error) {
+func (UnitRepositoryMock) Update(unitInput m.Unit, by uuid.UUID) (m.Unit, error) {
 	switch unitInput.FullName {
 	case "update":
 		return unit, nil
@@ -80,7 +80,7 @@ func (UnitRepositoryMock) Update(unitInput m.Unit) (m.Unit, error) {
 	}
 }
 
-func (UnitRepositoryMock) Delete(unitInput m.Unit) error {
+func (UnitRepositoryMock) Delete(unitInput m.Unit, by uuid.UUID) error {
 	switch unitInput.FullName {
 	case "delete":
 		return nil
@@ -175,7 +175,7 @@ func TestUnitCreate_OK(t *testing.T) {
 	unitDTO := m.UnitDTO{
 		FullName: "create",
 	}
-	result, err := s.Create(unitDTO)
+	result, err := s.Create(unitDTO, uuid.New())
 
 	assert.NoError(t, err)
 	assert.IsType(t, m.UnitDTO{}, result)
@@ -189,7 +189,7 @@ func TestUnitCreate_IDErr(t *testing.T) {
 		ID:       unit.ID,
 		FullName: "create",
 	}
-	result, err := s.Create(unitDTO)
+	result, err := s.Create(unitDTO, uuid.New())
 
 	assert.Error(t, err)
 	assert.IsType(t, m.UnitDTO{}, result)
@@ -202,7 +202,7 @@ func TestUnitCreate_ExistsErr(t *testing.T) {
 	unitDTO := m.UnitDTO{
 		FullName: "find",
 	}
-	result, err := s.Create(unitDTO)
+	result, err := s.Create(unitDTO, uuid.New())
 
 	assert.Error(t, err)
 	assert.IsType(t, m.UnitDTO{}, result)
@@ -215,7 +215,7 @@ func TestUnitCreate_Err(t *testing.T) {
 	unitDTO := m.UnitDTO{
 		FullName: "error",
 	}
-	result, err := s.Create(unitDTO)
+	result, err := s.Create(unitDTO, uuid.New())
 
 	assert.Error(t, err)
 	assert.IsType(t, m.UnitDTO{}, result)
@@ -228,7 +228,7 @@ func TestUnitCreate_NoName(t *testing.T) {
 	unitDTO := m.UnitDTO{
 		FullName: "",
 	}
-	result, err := s.Create(unitDTO)
+	result, err := s.Create(unitDTO, uuid.New())
 
 	assert.Error(t, err)
 	assert.IsType(t, m.UnitDTO{}, result)
@@ -242,7 +242,7 @@ func TestUnitUpdate_Ok(t *testing.T) {
 		ID:       unit.ID,
 		FullName: "update", ShortName: "u", Dimension: m.DimensionMass, ToBase: decimal.NewFromInt(1),
 	}
-	result, err := s.Update(unitDTO)
+	result, err := s.Update(unitDTO, uuid.New())
 
 	assert.NoError(t, err)
 	assert.IsType(t, m.UnitDTO{}, result)
@@ -256,7 +256,7 @@ func TestUnitUpdate_NotFoundErr(t *testing.T) {
 		ID:       unit.ID,
 		FullName: "notfound",
 	}
-	result, err := s.Update(unitDTO)
+	result, err := s.Update(unitDTO, uuid.New())
 
 	assert.Error(t, err)
 	assert.IsType(t, m.UnitDTO{}, result)
@@ -270,7 +270,7 @@ func TestUnitUpdate_Err(t *testing.T) {
 		ID:       unit.ID,
 		FullName: "updateerror", ShortName: "u", Dimension: m.DimensionMass, ToBase: decimal.NewFromInt(1),
 	}
-	result, err := s.Update(unitDTO)
+	result, err := s.Update(unitDTO, uuid.New())
 
 	assert.Error(t, err)
 	assert.EqualError(t, err, "internal server error")
@@ -289,13 +289,13 @@ func TestUnitUpdate_Refused(t *testing.T) {
 	} {
 		changed := valid
 		change(&changed)
-		_, err := s.Update(changed)
+		_, err := s.Update(changed, uuid.New())
 
 		var invalidErr invalid.Error
 		assert.ErrorAs(t, err, &invalidErr, name)
 	}
 
-	_, err := s.Update(valid)
+	_, err := s.Update(valid, uuid.New())
 	assert.EqualError(t, err, "duplicate")
 }
 
@@ -306,7 +306,7 @@ func TestUnitDelete_Ok(t *testing.T) {
 		ID:       unit.ID,
 		FullName: "delete",
 	}
-	err := s.Delete(unitDTO)
+	err := s.Delete(unitDTO, uuid.New())
 
 	assert.NoError(t, err)
 }
@@ -318,7 +318,7 @@ func TestUnitDelete_NotFoundErr(t *testing.T) {
 		ID:       unit.ID,
 		FullName: "notfound",
 	}
-	err := s.Delete(unitDTO)
+	err := s.Delete(unitDTO, uuid.New())
 
 	assert.Error(t, err)
 	assert.EqualError(t, err, "unit does not exist. nothing to delete")
@@ -331,7 +331,7 @@ func TestUnitDelete_Err(t *testing.T) {
 		ID:       unit.ID,
 		FullName: "deleteerror",
 	}
-	err := s.Delete(unitDTO)
+	err := s.Delete(unitDTO, uuid.New())
 
 	assert.Error(t, err)
 	assert.EqualError(t, err, "error")

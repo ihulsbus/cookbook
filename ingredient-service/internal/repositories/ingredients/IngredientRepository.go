@@ -5,8 +5,10 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/ihulsbus/cookbook/shared/changelog"
 	m "github.com/ihulsbus/cookbook/shared/models"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -39,21 +41,30 @@ func containing(normalized string) string {
 	return "%" + likeEscaper.Replace(normalized) + "%"
 }
 
+// matching returns a scope that narrows a query to the names that contain query,
+// whatever the case and accents. An empty query matches everything.
+func (r IngredientRepository) matching(query string) (func(*gorm.DB) *gorm.DB, error) {
+	if query == "" {
+		return func(db *gorm.DB) *gorm.DB { return db }, nil
+	}
+	normalized, err := r.normalize(query)
+	if err != nil {
+		return nil, err
+	}
+	return func(db *gorm.DB) *gorm.DB {
+		return db.Where("normalized_name LIKE ?", containing(normalized))
+	}, nil
+}
+
 // FindAll returns a page of the catalog by name. A query narrows it to the
-// names that contain it, whatever the case and accents.
+// names that contain it.
 func (r IngredientRepository) FindAll(pagination m.PaginationRequest, query string) ([]m.Ingredient, int64, error) {
 	var ingredients []m.Ingredient
 	var total int64
 
-	matching := func(db *gorm.DB) *gorm.DB { return db }
-	if query != "" {
-		normalized, err := r.normalize(query)
-		if err != nil {
-			return nil, 0, err
-		}
-		matching = func(db *gorm.DB) *gorm.DB {
-			return db.Where("normalized_name LIKE ?", containing(normalized))
-		}
+	matching, err := r.matching(query)
+	if err != nil {
+		return nil, 0, err
 	}
 
 	if err := r.db.Model(&m.Ingredient{}).Scopes(matching).Count(&total).Error; err != nil {
@@ -66,6 +77,47 @@ func (r IngredientRepository) FindAll(pagination m.PaginationRequest, query stri
 	}
 
 	return ingredients, total, nil
+}
+
+// joinGaps joins every ingredient to the number of recipes that need a value it
+// does not have: a density for an amount by volume, a weight for one by piece.
+// Trashed recipes count too, because they can be restored.
+//
+// Ingredient IDs are text in amounts, hence the cast.
+const joinGaps = `JOIN (
+	SELECT gap.id, count(DISTINCT amounts.recipe_id) AS missing_in_recipes
+	FROM amounts
+	JOIN units ON units.id = amounts.unit_id
+	JOIN ingredients gap ON gap.id::text = amounts.ingredient_id
+	WHERE (units.dimension = ? AND gap.density_g_per_ml IS NULL)
+	   OR (units.dimension = ? AND gap.grams_per_piece IS NULL)
+	GROUP BY gap.id
+) gaps ON gaps.id = ingredients.id`
+
+// FindGaps is FindAll for only the ingredients without a density or weight that
+// recipes need. Those that affect the most recipes come first.
+func (r IngredientRepository) FindGaps(pagination m.PaginationRequest, query string) ([]m.IngredientGap, int64, error) {
+	var gaps []m.IngredientGap
+	var total int64
+
+	matching, err := r.matching(query)
+	if err != nil {
+		return nil, 0, err
+	}
+	withGaps := func(db *gorm.DB) *gorm.DB {
+		return db.Model(&m.Ingredient{}).Joins(joinGaps, m.DimensionVolume, m.DimensionCount)
+	}
+
+	if err := r.db.Scopes(withGaps, matching).Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	if err := r.db.Scopes(withGaps, matching).Select("ingredients.*, gaps.missing_in_recipes").
+		Order("gaps.missing_in_recipes DESC, normalized_name").
+		Limit(pagination.Limit).Offset(pagination.Offset()).Find(&gaps).Error; err != nil {
+		return nil, 0, err
+	}
+
+	return gaps, total, nil
 }
 
 // FindByIDs returns the ingredients with the given IDs, in no particular order.
@@ -200,70 +252,89 @@ func (r IngredientRepository) freeName(tx *gorm.DB, name string) error {
 		Delete(&m.Ingredient{}).Error
 }
 
-// Create inserts ingredient. A unique_violation on normalized_name
-// (the caller's own FindByNormalizedName check having raced with a
-// near-simultaneous create) is reported as a "duplicate" sentinel
-// rather than a raw DB error.
+// subject describes ingredient for the change log.
+func subject(ingredient m.Ingredient) changelog.Subject {
+	return changelog.Subject{
+		Kind: changelog.KindIngredient,
+		ID:   ingredient.ID,
+		Name: ingredient.Name,
+		Values: []changelog.Value{
+			{Field: "density_g_per_ml", Text: factorText(ingredient.DensityGPerMl)},
+			{Field: "grams_per_piece", Text: factorText(ingredient.GramsPerPiece)},
+		},
+	}
+}
+
+// factorText returns factor as its numeric(10,4) column stores it.
+func factorText(factor *decimal.Decimal) string {
+	if factor == nil {
+		return ""
+	}
+	return factor.Round(4).String()
+}
+
+// Create inserts ingredient, created by ingredient.CreatedBy. A
+// unique_violation on normalized_name (the caller's own FindByNormalizedName
+// check having raced with a near-simultaneous create) is reported as a
+// "duplicate" sentinel rather than a raw DB error.
 func (r IngredientRepository) Create(ingredient m.Ingredient) (m.Ingredient, error) {
-
-	if err := r.db.Transaction(func(tx *gorm.DB) error {
-
+	err := r.db.Transaction(func(tx *gorm.DB) error {
 		if err := r.freeName(tx, ingredient.Name); err != nil {
 			return err
 		}
-
 		if err := tx.Create(&ingredient).Error; err != nil {
-			if isUniqueViolation(err) {
-				return errors.New("duplicate")
-			}
 			return err
 		}
-
-		return nil
-	}); err != nil {
-		return ingredient, err
-	}
-
-	return ingredient, nil
+		return changelog.RecordCreate(tx, ingredient.CreatedBy, subject(ingredient))
+	})
+	return ingredient, saveError(err)
 }
 
-// Update stores the name, density and weight per piece, also when one of the
-// last two was cleared. A name that is taken is reported as "duplicate".
-func (r IngredientRepository) Update(ingredient m.Ingredient) (m.Ingredient, error) {
-
-	if err := r.db.Transaction(func(tx *gorm.DB) error {
-
+// Update stores the name, density and weight per piece on behalf of user by,
+// also when one of the last two was cleared. A name that is taken is reported as
+// "duplicate".
+func (r IngredientRepository) Update(ingredient m.Ingredient, by uuid.UUID) (m.Ingredient, error) {
+	err := r.db.Transaction(func(tx *gorm.DB) error {
+		existing, err := lock(tx, ingredient.ID)
+		if err != nil {
+			return err
+		}
 		if err := r.freeName(tx, ingredient.Name); err != nil {
 			return err
 		}
-
 		if err := tx.Model(&ingredient).Select("Name", "DensityGPerMl", "GramsPerPiece").Updates(&ingredient).Error; err != nil {
-			if isUniqueViolation(err) {
-				return errors.New("duplicate")
-			}
 			return err
 		}
-
-		return nil
-	}); err != nil {
-		return ingredient, err
-	}
-
-	return ingredient, nil
+		return changelog.RecordUpdate(tx, by, subject(existing), subject(ingredient))
+	})
+	return ingredient, saveError(err)
 }
 
-func (r IngredientRepository) Delete(ingredient m.Ingredient) error {
+func saveError(err error) error {
+	if isUniqueViolation(err) {
+		return errors.New("duplicate")
+	}
+	return err
+}
 
-	if err := r.db.Transaction(func(tx *gorm.DB) error {
-
-		if err := tx.Delete(&ingredient).Error; err != nil {
+// Delete removes ingredient on behalf of user by.
+func (r IngredientRepository) Delete(ingredient m.Ingredient, by uuid.UUID) error {
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		existing, err := lock(tx, ingredient.ID)
+		if err != nil {
 			return err
 		}
+		if err := tx.Delete(&existing).Error; err != nil {
+			return err
+		}
+		return changelog.RecordDelete(tx, by, subject(existing))
+	})
+}
 
-		return nil
-	}); err != nil {
-		return err
-	}
-
-	return nil
+// lock returns the ingredient with id and keeps others from changing it until
+// the end of tx.
+func lock(tx *gorm.DB, id uuid.UUID) (m.Ingredient, error) {
+	var ingredient m.Ingredient
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Take(&ingredient, "id = ?", id).Error
+	return ingredient, err
 }

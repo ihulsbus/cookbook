@@ -14,8 +14,12 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	m "github.com/ihulsbus/cookbook/shared/models"
+	"github.com/ihulsbus/cookbook/shared/oidc"
 	"github.com/stretchr/testify/assert"
 )
+
+// testUser makes every change.
+var testUser = uuid.New()
 
 type UnitServiceMock struct {
 }
@@ -53,7 +57,7 @@ func (s *UnitServiceMock) FindSingle(unitDTO m.UnitDTO) (m.UnitDTO, error) {
 	}
 }
 
-func (s *UnitServiceMock) Create(unitDTO m.UnitDTO) (m.UnitDTO, error) {
+func (s *UnitServiceMock) Create(unitDTO m.UnitDTO, by uuid.UUID) (m.UnitDTO, error) {
 	switch unitDTO.FullName {
 	case "create":
 		return unit, nil
@@ -62,7 +66,7 @@ func (s *UnitServiceMock) Create(unitDTO m.UnitDTO) (m.UnitDTO, error) {
 	}
 }
 
-func (s *UnitServiceMock) Update(unitDTO m.UnitDTO) (m.UnitDTO, error) {
+func (s *UnitServiceMock) Update(unitDTO m.UnitDTO, by uuid.UUID) (m.UnitDTO, error) {
 	switch unitDTO.FullName {
 	case "update":
 		return unit, nil
@@ -77,7 +81,7 @@ func (s *UnitServiceMock) Update(unitDTO m.UnitDTO) (m.UnitDTO, error) {
 	}
 }
 
-func (s *UnitServiceMock) Delete(unitDTO m.UnitDTO) error {
+func (s *UnitServiceMock) Delete(unitDTO m.UnitDTO, by uuid.UUID) error {
 	switch unit.FullName {
 	case "delete":
 		return nil
@@ -243,6 +247,7 @@ func TestUnitCreate_OK(t *testing.T) {
 	req := httptest.NewRequest("POST", "http://example.com/api/v2/unit", bytes.NewReader(reqBody))
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
+	oidc.SetPrincipal(c, &oidc.Principal{UserID: testUser.String()})
 	c.Request = req
 
 	h.Create(c)
@@ -262,6 +267,7 @@ func TestUnitCreate_UnmarshallErr(t *testing.T) {
 	req := httptest.NewRequest("POST", "http://example.com/api/v2/unit", bytes.NewReader([]byte{}))
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
+	oidc.SetPrincipal(c, &oidc.Principal{UserID: testUser.String()})
 	c.Request = req
 
 	h.Create(c)
@@ -285,6 +291,7 @@ func TestUnitCreate_CreateErr(t *testing.T) {
 	req := httptest.NewRequest("POST", "http://example.com/api/v2/unit", bytes.NewReader(reqBody))
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
+	oidc.SetPrincipal(c, &oidc.Principal{UserID: testUser.String()})
 	c.Request = req
 
 	h.Create(c)
@@ -306,6 +313,7 @@ func TestUnitUpdate_OK(t *testing.T) {
 	req := httptest.NewRequest("PUT", "http://example.com/api/v2/unit/1", bytes.NewReader(reqBody))
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
+	oidc.SetPrincipal(c, &oidc.Principal{UserID: testUser.String()})
 	c.Request = req
 	c.Params = gin.Params{
 		gin.Param{Key: "id", Value: unit.ID.String()},
@@ -327,6 +335,7 @@ func TestUnitUpdate_UnmarshalErr(t *testing.T) {
 	req := httptest.NewRequest("PUT", "http://example.com/api/v2/unit/1", bytes.NewReader([]byte{}))
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
+	oidc.SetPrincipal(c, &oidc.Principal{UserID: testUser.String()})
 	c.Request = req
 	c.Params = gin.Params{
 		gin.Param{Key: "id", Value: unit.ID.String()},
@@ -350,6 +359,7 @@ func TestUnitUpdate_IDRequiredErr(t *testing.T) {
 	req := httptest.NewRequest("PUT", "http://example.com/api/v2/unit/1", bytes.NewReader(reqBody))
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
+	oidc.SetPrincipal(c, &oidc.Principal{UserID: testUser.String()})
 	c.Request = req
 
 	h.Update(c)
@@ -371,6 +381,7 @@ func TestUnitUpdate_UpdateErr(t *testing.T) {
 	req := httptest.NewRequest("PUT", "http://example.com/api/v2/unit/1", bytes.NewReader(reqBody))
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
+	oidc.SetPrincipal(c, &oidc.Principal{UserID: testUser.String()})
 	c.Request = req
 	c.Params = gin.Params{
 		gin.Param{Key: "id", Value: unit.ID.String()},
@@ -394,6 +405,7 @@ func TestUnitDelete_OK(t *testing.T) {
 	req := httptest.NewRequest("DELETE", "http://example.com/api/v2/unit/1", nil)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
+	oidc.SetPrincipal(c, &oidc.Principal{UserID: testUser.String()})
 	c.Request = req
 	c.Params = gin.Params{
 		gin.Param{Key: "id", Value: unit.ID.String()},
@@ -413,6 +425,7 @@ func TestUnitDelete_IDRequiredErr(t *testing.T) {
 	req := httptest.NewRequest("DELETE", "http://example.com/api/v2/unit/1", nil)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
+	oidc.SetPrincipal(c, &oidc.Principal{UserID: testUser.String()})
 	c.Request = req
 
 	h.Delete(c)
@@ -433,6 +446,7 @@ func TestUnitDelete_DeleteErr(t *testing.T) {
 	req := httptest.NewRequest("DELETE", "http://example.com/api/v2/unit/1", nil)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
+	oidc.SetPrincipal(c, &oidc.Principal{UserID: testUser.String()})
 	c.Request = req
 	c.Params = gin.Params{
 		gin.Param{Key: "id", Value: unit.ID.String()},
@@ -456,6 +470,7 @@ func TestUnitDelete_InUseConflict(t *testing.T) {
 	req := httptest.NewRequest("DELETE", "http://example.com/api/v2/unit/1", nil)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
+	oidc.SetPrincipal(c, &oidc.Principal{UserID: testUser.String()})
 	c.Request = req
 	c.Params = gin.Params{
 		gin.Param{Key: "id", Value: unit.ID.String()},
@@ -518,11 +533,27 @@ func TestUnitUpdate_Refused(t *testing.T) {
 		body, _ := json.Marshal(m.UnitDTO{FullName: name})
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
+		oidc.SetPrincipal(c, &oidc.Principal{UserID: testUser.String()})
 		c.Request = httptest.NewRequest(http.MethodPut, "/", bytes.NewReader(body))
 		c.Params = gin.Params{{Key: "id", Value: uuid.NewString()}}
 
 		h.Update(c)
 
 		assert.Equal(t, want, w.Code, name)
+	}
+}
+
+func TestUnitChanges_NoPrincipal(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := NewUnitHandlers(&UnitServiceMock{}, &LoggerInterfaceMock{})
+
+	for _, change := range []gin.HandlerFunc{h.Create, h.Update, h.Delete} {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodPost, "/", nil)
+
+		change(c)
+
+		assert.Equal(t, http.StatusUnauthorized, w.Code)
 	}
 }

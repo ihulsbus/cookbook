@@ -14,6 +14,7 @@ import (
 	"time"
 
 	az "github.com/ihulsbus/cookbook/shared/authz"
+	"github.com/ihulsbus/cookbook/shared/changelog"
 	healthh "github.com/ihulsbus/cookbook/shared/healthchecks"
 	hc "github.com/ihulsbus/cookbook/shared/httpclient"
 	m "github.com/ihulsbus/cookbook/shared/models"
@@ -50,6 +51,8 @@ var (
 	IngredientRepository *ir.IngredientRepository
 	UnitRepository       *ur.UnitRepository
 
+	ChangeLog *changelog.Log
+
 	AmountService     *as.AmountService
 	IngredientService *is.IngredientService
 	UnitService       *us.UnitService
@@ -64,6 +67,7 @@ var (
 	IngredientHandlers *ih.IngredientHandlers
 	UnitHandlers       *uh.UnitHandlers
 	HealthHandler      *healthh.Handlers
+	ChangeLogHandlers  *changelog.Handlers
 )
 
 func init() {
@@ -108,6 +112,8 @@ func init() {
 	IngredientRepository = ir.NewIngredientRepository(DatabaseClient)
 	UnitRepository = ur.NewUnitRepository(DatabaseClient)
 
+	ChangeLog = changelog.NewLog(DatabaseClient)
+
 	AmountService = as.NewAmountService(AmountRepository)
 	IngredientService = is.NewIngredientService(IngredientRepository, AmountRepository)
 	UnitService = us.NewUnitService(UnitRepository, AmountRepository)
@@ -120,5 +126,6 @@ func init() {
 	AmountHandlers = ah.NewAmountHandlers(AmountService, Logger)
 	IngredientHandlers = ih.NewIngredientHandlers(IngredientService, Logger)
 	UnitHandlers = uh.NewUnitHandlers(UnitService, Logger)
+	ChangeLogHandlers = changelog.NewHandlers(ChangeLog, Logger)
 	HealthHandler = healthh.NewHealthHandlers(DatabaseClient, Logger)
 }

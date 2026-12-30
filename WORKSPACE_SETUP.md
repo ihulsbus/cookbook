@@ -61,6 +61,9 @@ cookbook/
     ├── cache/
     │   ├── go.mod
     │   └── cache.go
+    ├── changelog/
+    │   ├── go.mod
+    │   └── *.go                    # Who changed shared data
     ├── healthchecks/
     │   ├── go.mod
     │   └── healthchecks.go
@@ -106,6 +109,7 @@ use (
     ./search-service
     ./bff-service
     ./shared/cache
+    ./shared/changelog
     ./shared/healthchecks
     ./shared/http
     ./shared/httpclient

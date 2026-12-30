@@ -11,6 +11,8 @@ type Config struct {
 	RabbitMQ RabbitMQConfig
 	Trash    TrashConfig
 	BookLink BookLinkConfig
+	// ChangeLog belongs to the services that own shared data.
+	ChangeLog ChangeLogConfig
 }
 
 type GlobalConfig struct {
@@ -74,6 +76,12 @@ type TrashConfig struct {
 	RetentionDays  int
 	PurgeInterval  time.Duration
 	PurgeBatchSize int
+}
+
+// ChangeLogConfig says how long the log of changes to shared data is kept.
+type ChangeLogConfig struct {
+	// RetentionDays is 730, two years, when it is not set.
+	RetentionDays int
 }
 
 // BookLinkConfig says where to find a book that is a recipe's source.

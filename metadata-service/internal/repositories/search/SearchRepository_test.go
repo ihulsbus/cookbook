@@ -16,7 +16,7 @@ import (
 
 // readableSQL is the access filter every search must carry. Without it, a
 // result would reveal metadata of recipes the caller cannot read.
-const readableSQL = `SELECT * FROM "recipe_metadata" WHERE recipe_id IN (SELECT "recipe_id" FROM "recipe_accesses" WHERE NOT deleted AND (owner_id = $1 OR visibility = $2 OR shares @> $3::jsonb))`
+const readableSQL = `SELECT * FROM "recipe_metadata" WHERE recipe_id::text IN (SELECT readable.recipe_id::text FROM (SELECT "recipe_id" FROM "recipe_accesses" WHERE NOT deleted AND (owner_id = $1 OR visibility = $2 OR shares @> $3::jsonb)) AS readable)`
 
 func requester() *oidc.Principal { return &oidc.Principal{UserID: uuid.NewString()} }
 

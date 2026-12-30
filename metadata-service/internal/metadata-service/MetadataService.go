@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	c "metadata-service/internal/config"
+	nh "metadata-service/internal/handlers/named"
 	"net/http"
 	"strconv"
 	"time"
@@ -13,6 +14,8 @@ import (
 	az "github.com/ihulsbus/cookbook/shared/authz"
 	hh "github.com/ihulsbus/cookbook/shared/http"
 )
+
+const adminRole = "cookbook-admin"
 
 var (
 	log = c.Logger
@@ -27,6 +30,8 @@ func MetadataService(ctx context.Context) {
 		return
 	}
 	defer consumer.Close()
+
+	go c.ChangeLog.StartPurge(ctx, c.Logger, func() int { return c.Configuration.ChangeLog.RetentionDays })
 
 	httpServer(ctx)
 }
@@ -89,89 +94,16 @@ func httpServer(ctx context.Context) {
 			}
 		}
 
-		tag := metadata.Group("/tag")
+		// Not just admins may add a tag: duplicate prevention keeps them clean.
+		namedRoutes(metadata.Group("/tag"), c.TagHandlers, c.OIDCModule.RequireAuth())
+		namedRoutes(metadata.Group("/category"), c.CategoryHandlers, c.OIDCModule.RequireRole(adminRole))
+		namedRoutes(metadata.Group("/cuisinetype"), c.CuisineTypeHandlers, c.OIDCModule.RequireRole(adminRole))
+
+		changes := metadata.Group("/changes")
+		changes.Use(c.OIDCModule.RequireRole(adminRole))
 		{
-			readTag := tag.Group("")
-			readTag.Use(c.OIDCModule.RequireAuth())
-			{
-				readTag.GET("", c.TagHandlers.GetAll)
-				readTag.GET(":id", c.TagHandlers.Get)
-			}
-
-			createTag := tag.Group("")
-			// Not just admins: duplicate prevention keeps the tags clean.
-			createTag.Use(c.OIDCModule.RequireAuth())
-			{
-				createTag.POST("", c.TagHandlers.Create)
-			}
-
-			updateTag := tag.Group("")
-			updateTag.Use(c.OIDCModule.RequireRole("cookbook-admin"))
-			{
-				updateTag.PUT(":id", c.TagHandlers.Update)
-			}
-
-			deleteTag := tag.Group("")
-			deleteTag.Use(c.OIDCModule.RequireRole("cookbook-admin"))
-			{
-				deleteTag.DELETE(":id", c.TagHandlers.Delete)
-			}
-		}
-
-		category := metadata.Group("/category")
-		{
-			readCategory := category.Group("")
-			readCategory.Use(c.OIDCModule.RequireAuth())
-			{
-				readCategory.GET("", c.CategoryHandlers.GetAll)
-				readCategory.GET(":id", c.CategoryHandlers.Get)
-			}
-
-			createCategory := category.Group("")
-			createCategory.Use(c.OIDCModule.RequireRole("cookbook-admin"))
-			{
-				createCategory.POST("", c.CategoryHandlers.Create)
-			}
-
-			updateCategory := category.Group("")
-			updateCategory.Use(c.OIDCModule.RequireRole("cookbook-admin"))
-			{
-				updateCategory.PUT(":id", c.CategoryHandlers.Update)
-			}
-
-			deleteCategory := category.Group("")
-			deleteCategory.Use(c.OIDCModule.RequireRole("cookbook-admin"))
-			{
-				deleteCategory.DELETE(":id", c.CategoryHandlers.Delete)
-			}
-		}
-
-		cuisineType := metadata.Group("/cuisinetype")
-		{
-			readCuisineType := cuisineType.Group("")
-			readCuisineType.Use(c.OIDCModule.RequireAuth())
-			{
-				readCuisineType.GET("", c.CuisineTypeHandlers.GetAll)
-				readCuisineType.GET(":id", c.CuisineTypeHandlers.Get)
-			}
-
-			createCuisineType := cuisineType.Group("")
-			createCuisineType.Use(c.OIDCModule.RequireRole("cookbook-admin"))
-			{
-				createCuisineType.POST("", c.CuisineTypeHandlers.Create)
-			}
-
-			updateCuisineType := cuisineType.Group("")
-			updateCuisineType.Use(c.OIDCModule.RequireRole("cookbook-admin"))
-			{
-				updateCuisineType.PUT(":id", c.CuisineTypeHandlers.Update)
-			}
-
-			deleteCuisineType := cuisineType.Group("")
-			deleteCuisineType.Use(c.OIDCModule.RequireRole("cookbook-admin"))
-			{
-				deleteCuisineType.DELETE(":id", c.CuisineTypeHandlers.Delete)
-			}
+			changes.GET("", c.ChangeLogHandlers.List)
+			changes.GET("/users", c.ChangeLogHandlers.Users)
 		}
 
 		DifficultyLevel := metadata.Group("/difficultylevel")
@@ -265,4 +197,16 @@ func httpServer(ctx context.Context) {
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		log.Error(err)
 	}
+}
+
+// namedRoutes serves tags, categories or cuisines from group: every user may read
+// them, mayCreate decides who may add one, and only admins may do the rest.
+func namedRoutes(group *gin.RouterGroup, handlers *nh.NamedHandlers, mayCreate gin.HandlerFunc) {
+	user, admin := c.OIDCModule.RequireAuth(), c.OIDCModule.RequireRole(adminRole)
+	group.GET("", user, handlers.GetAll)
+	group.GET(":id", user, handlers.Get)
+	group.POST("", mayCreate, handlers.Create)
+	group.PUT(":id", admin, handlers.Update)
+	group.DELETE(":id", admin, handlers.Delete)
+	group.POST(":id/merge", admin, handlers.Merge)
 }

@@ -16,9 +16,9 @@ type UnitRepository interface {
 	FindAll(pagination m.PaginationRequest) ([]m.Unit, int64, error)
 	FindByIDs(ids []uuid.UUID) ([]m.Unit, error)
 	FindSingle(unit m.Unit) (m.Unit, error)
-	Create(unit m.Unit) (m.Unit, error)
-	Update(unit m.Unit) (m.Unit, error)
-	Delete(unit m.Unit) error
+	Create(unit m.Unit, by uuid.UUID) (m.Unit, error)
+	Update(unit m.Unit, by uuid.UUID) (m.Unit, error)
+	Delete(unit m.Unit, by uuid.UUID) error
 }
 
 // UnitUsage counts the recipes whose amounts are measured in a unit.
@@ -78,7 +78,8 @@ func (s UnitService) FindSingle(unitDTO m.UnitDTO) (m.UnitDTO, error) {
 	return unit.ConvertToDTO(), nil
 }
 
-func (s UnitService) Create(unitDTO m.UnitDTO) (m.UnitDTO, error) {
+// Create adds a unit on behalf of user by.
+func (s UnitService) Create(unitDTO m.UnitDTO, by uuid.UUID) (m.UnitDTO, error) {
 	var unit m.Unit
 
 	if unitDTO.ID != uuid.Nil {
@@ -94,7 +95,7 @@ func (s UnitService) Create(unitDTO m.UnitDTO) (m.UnitDTO, error) {
 		return m.UnitDTO{}, errors.New("unit already exists")
 	}
 
-	unit, err = s.repo.Create(unitDTO.ConvertFromDTO())
+	unit, err = s.repo.Create(unitDTO.ConvertFromDTO(), by)
 	if err != nil {
 		return m.UnitDTO{}, err
 	}
@@ -105,9 +106,9 @@ func (s UnitService) Create(unitDTO m.UnitDTO) (m.UnitDTO, error) {
 // maxToBase is what the numeric(16,6) column can hold.
 var maxToBase = decimal.New(1, 10)
 
-// Update replaces a unit. It returns invalid.Error for values that cannot be
+// Update replaces a unit on behalf of user by. It returns invalid.Error for values that cannot be
 // stored and "duplicate" when the name or abbreviation is taken.
-func (s UnitService) Update(unitDTO m.UnitDTO) (m.UnitDTO, error) {
+func (s UnitService) Update(unitDTO m.UnitDTO, by uuid.UUID) (m.UnitDTO, error) {
 	existing, err := s.repo.FindSingle(unitDTO.ConvertFromDTO())
 	if err != nil {
 		if err.Error() == "not found" {
@@ -130,7 +131,7 @@ func (s UnitService) Update(unitDTO m.UnitDTO) (m.UnitDTO, error) {
 		return m.UnitDTO{}, invalid.Error("to_base must be above 0 and below 10000000000")
 	}
 
-	updated, err := s.repo.Update(existing)
+	updated, err := s.repo.Update(existing, by)
 	if err != nil {
 		if err.Error() == "duplicate" {
 			return m.UnitDTO{}, err
@@ -141,10 +142,10 @@ func (s UnitService) Update(unitDTO m.UnitDTO) (m.UnitDTO, error) {
 	return updated.ConvertToDTO(), nil
 }
 
-// Delete removes a unit from the catalog. It returns *inuse.Error
+// Delete removes a unit from the catalog on behalf of user by. It returns *inuse.Error
 // (mapped to 409 by the handler) when any recipe still uses it. See
 // IngredientService.Delete for the check-then-delete caveat.
-func (s UnitService) Delete(unitDTO m.UnitDTO) error {
+func (s UnitService) Delete(unitDTO m.UnitDTO, by uuid.UUID) error {
 
 	_, err := s.FindSingle(unitDTO)
 	if err != nil {
@@ -159,7 +160,7 @@ func (s UnitService) Delete(unitDTO m.UnitDTO) error {
 		return &inuse.Error{Entity: "unit", RecipeCount: count}
 	}
 
-	err = s.repo.Delete(unitDTO.ConvertFromDTO())
+	err = s.repo.Delete(unitDTO.ConvertFromDTO(), by)
 	if err != nil {
 		return err
 	}

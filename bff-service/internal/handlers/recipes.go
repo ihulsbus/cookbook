@@ -1,4 +1,4 @@
-// Package handlers exposes the aggregated recipe endpoints over HTTP.
+// Package handlers exposes the aggregated endpoints over HTTP.
 package handlers
 
 import (
@@ -35,7 +35,7 @@ type RecipeSaver interface {
 	Update(ctx context.Context, id uuid.UUID, input services.RecipeInput) (services.SaveResult, error)
 }
 
-// RecipeHandlers serves /api/v2/bff.
+// RecipeHandlers serves the recipes in /api/v2/bff.
 type RecipeHandlers struct {
 	reader RecipeReader
 	saver  RecipeSaver
@@ -57,7 +57,7 @@ func (h *RecipeHandlers) Get(ctx *gin.Context) {
 
 	recipe, err := h.reader.Recipe(ctx.Request.Context(), id)
 	if err != nil {
-		h.fail(ctx, err)
+		fail(ctx, h.logger, err)
 		return
 	}
 
@@ -85,7 +85,7 @@ func (h *RecipeHandlers) Browse(ctx *gin.Context) {
 
 	page, err := h.reader.Browse(ctx.Request.Context(), callerID, query)
 	if err != nil {
-		h.fail(ctx, err)
+		fail(ctx, h.logger, err)
 		return
 	}
 
@@ -101,7 +101,7 @@ func (h *RecipeHandlers) Create(ctx *gin.Context) {
 
 	result, err := h.saver.Create(ctx.Request.Context(), input)
 	if err != nil {
-		h.fail(ctx, err)
+		fail(ctx, h.logger, err)
 		return
 	}
 
@@ -121,7 +121,7 @@ func (h *RecipeHandlers) Update(ctx *gin.Context) {
 
 	result, err := h.saver.Update(ctx.Request.Context(), id, input)
 	if err != nil {
-		h.fail(ctx, err)
+		fail(ctx, h.logger, err)
 		return
 	}
 
@@ -130,7 +130,7 @@ func (h *RecipeHandlers) Update(ctx *gin.Context) {
 
 // fail maps err to a response. A refusal by a downstream service keeps its
 // status and text; every other failure is a 502 without internals.
-func (h *RecipeHandlers) fail(ctx *gin.Context, err error) {
+func fail(ctx *gin.Context, logger m.LoggerInterface, err error) {
 	var (
 		validation *services.ValidationError
 		save       *services.SaveError
@@ -145,7 +145,7 @@ func (h *RecipeHandlers) fail(ctx *gin.Context, err error) {
 	case errors.As(err, &downstream) && downstream.IsClientError():
 		ctx.JSON(downstream.StatusCode, gin.H{"error": downstream.Message})
 	default:
-		hh.LogWithRequestID(ctx.Request.Context(), h.logger).Errorf("%s %s failed: %v", ctx.Request.Method, ctx.FullPath(), err)
+		hh.LogWithRequestID(ctx.Request.Context(), logger).Errorf("%s %s failed: %v", ctx.Request.Method, ctx.FullPath(), err)
 		ctx.JSON(http.StatusBadGateway, gin.H{"error": services.ErrUpstream.Error()})
 	}
 }

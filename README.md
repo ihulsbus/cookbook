@@ -48,6 +48,9 @@ The `shared/` directory contains common libraries used across all services:
 - **authz**: Recipe access control - a local `recipe_access` projection kept
   current by consuming recipe-service's ECST events, plus the
   `Authorizer`/`RequireRecipeAccess` middleware each service uses to check it
+- **changelog**: Records who changed ingredients, units, tags, categories and
+  cuisines, in the same transaction as the change, and serves that log to
+  admins. Entries are removed after `changeLog.retentionDays` (730 by default)
 - **healthchecks**: Health check utilities
 - **http**: Common HTTP utilities, and the router every service starts from:
   request IDs, request logging and Prometheus metrics (see
@@ -305,11 +308,24 @@ The API is documented using OpenAPI 3.1 specification. The complete API document
 
 #### Ingredients
 - `GET /api/v2/ingredient?q={text}` - List ingredients by name (paginated), optionally only those whose name contains the text
+- `GET /api/v2/ingredient?missing=true` - List ingredients without a density or weight that recipes need (admins)
+- `GET /api/v2/ingredient/changes` - Who changed ingredients and units (admins)
 - `GET /api/v2/ingredient/suggest?q={text}` - Suggest ingredients for a name being typed
 - `GET /api/v2/ingredient/{id}` - Get a specific ingredient
 - `POST /api/v2/ingredient` - Create a new ingredient
 - `PUT /api/v2/ingredient/{id}` - Update an ingredient
 - `DELETE /api/v2/ingredient/{id}` - Delete an ingredient
+
+#### Tags, Categories and Cuisines
+These work the same for `{kind}` = `tag`, `category` or `cuisinetype`. A name is
+unique apart from case, accents and whitespace; a duplicate gets a 409 with the
+existing entry. Anyone may create a tag, everything else that writes is for admins.
+- `GET /api/v2/metadata/{kind}` - List by name (paginated), for admins with the number of recipes
+- `POST /api/v2/metadata/{kind}` - Create
+- `PUT /api/v2/metadata/{kind}/{id}` - Rename on every recipe
+- `POST /api/v2/metadata/{kind}/{id}/merge` - Move every recipe to the entry in `into` and delete this one
+- `DELETE /api/v2/metadata/{kind}/{id}` - Delete. Refused for a cuisine that recipes use
+- `GET /api/v2/metadata/changes` - Who changed them (admins)
 
 #### Search
 - `GET /api/v2/search/recipe?q={query}` - Search recipes
@@ -321,6 +337,9 @@ The API is documented using OpenAPI 3.1 specification. The complete API document
 - `GET /api/v2/bff/recipe/{id}` - A recipe with its ingredients, instructions, metadata and images
 - `POST /api/v2/bff/recipe` - Create a whole recipe
 - `PUT /api/v2/bff/recipe/{id}` - Update a whole recipe
+- `GET /api/v2/bff/admin/problems` - How much shared data there is to fix, by kind (admins)
+- `GET /api/v2/bff/admin/changes?kind=&subject=&user=&from=&until=&before=` - The change logs of all services combined, newest first (admins)
+- `GET /api/v2/bff/admin/changes/users` - Everyone in those logs (admins)
 
 All list endpoints support pagination via `?page={page}&limit={limit}` query parameters.
 
@@ -400,6 +419,7 @@ cookbook/
 ├── shared/                 # Shared libraries and utilities
 │   ├── models/            # Common data models
 │   ├── cache/             # Caching utilities
+│   ├── changelog/         # Who changed shared data
 │   ├── healthchecks/      # Health check utilities
 │   ├── http/              # HTTP utilities
 │   ├── httpclient/        # Enhanced HTTP client

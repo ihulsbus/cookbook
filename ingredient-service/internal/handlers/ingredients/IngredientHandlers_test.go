@@ -102,7 +102,7 @@ func (s *IngredientServiceMock) Suggest(q string) ([]models.IngredientDTO, error
 	}
 }
 
-func (s *IngredientServiceMock) Update(ingredientDTO models.IngredientDTO) (models.IngredientDTO, error) {
+func (s *IngredientServiceMock) Update(ingredientDTO models.IngredientDTO, by uuid.UUID) (models.IngredientDTO, error) {
 	switch ingredientDTO.Name {
 	case "update":
 		return ingredient, nil
@@ -117,7 +117,7 @@ func (s *IngredientServiceMock) Update(ingredientDTO models.IngredientDTO) (mode
 	}
 }
 
-func (s *IngredientServiceMock) Delete(ingredientDTO models.IngredientDTO) error {
+func (s *IngredientServiceMock) Delete(ingredientDTO models.IngredientDTO, by uuid.UUID) error {
 	switch ingredient.Name {
 	case "delete":
 		return nil
@@ -432,6 +432,7 @@ func TestIngredientUpdate_OK(t *testing.T) {
 	req := httptest.NewRequest("PUT", "http://example.com/api/v2/ingredient/1", bytes.NewReader(reqBody))
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
+	oidc.SetPrincipal(c, &oidc.Principal{UserID: testCreatedBy.String()})
 	c.Request = req
 	c.Params = gin.Params{
 		gin.Param{Key: "id", Value: ingredient.ID.String()},
@@ -453,6 +454,7 @@ func TestIngredientUpdate_UnmarshalErr(t *testing.T) {
 	req := httptest.NewRequest("PUT", "http://example.com/api/v2/ingredient/1", bytes.NewReader([]byte{}))
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
+	oidc.SetPrincipal(c, &oidc.Principal{UserID: testCreatedBy.String()})
 	c.Request = req
 	c.Params = gin.Params{
 		gin.Param{Key: "id", Value: ingredient.ID.String()},
@@ -476,6 +478,7 @@ func TestIngredientUpdate_IDRequiredErr(t *testing.T) {
 	req := httptest.NewRequest("PUT", "http://example.com/api/v2/ingredient/1", bytes.NewReader(reqBody))
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
+	oidc.SetPrincipal(c, &oidc.Principal{UserID: testCreatedBy.String()})
 	c.Request = req
 
 	h.Update(c)
@@ -497,6 +500,7 @@ func TestIngredientUpdate_UpdateErr(t *testing.T) {
 	req := httptest.NewRequest("PUT", "http://example.com/api/v2/ingredient/1", bytes.NewReader(reqBody))
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
+	oidc.SetPrincipal(c, &oidc.Principal{UserID: testCreatedBy.String()})
 	c.Request = req
 	c.Params = gin.Params{
 		gin.Param{Key: "id", Value: ingredient.ID.String()},
@@ -520,6 +524,7 @@ func TestIngredientDelete_OK(t *testing.T) {
 	req := httptest.NewRequest("DELETE", "http://example.com/api/v2/ingredient/1", nil)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
+	oidc.SetPrincipal(c, &oidc.Principal{UserID: testCreatedBy.String()})
 	c.Request = req
 	c.Params = gin.Params{
 		gin.Param{Key: "id", Value: ingredient.ID.String()},
@@ -539,6 +544,7 @@ func TestIngredientDelete_IDRequiredErr(t *testing.T) {
 	req := httptest.NewRequest("DELETE", "http://example.com/api/v2/ingredient/1", nil)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
+	oidc.SetPrincipal(c, &oidc.Principal{UserID: testCreatedBy.String()})
 	c.Request = req
 
 	h.Delete(c)
@@ -559,6 +565,7 @@ func TestIngredientDelete_DeleteErr(t *testing.T) {
 	req := httptest.NewRequest("DELETE", "http://example.com/api/v2/ingredient/1", nil)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
+	oidc.SetPrincipal(c, &oidc.Principal{UserID: testCreatedBy.String()})
 	c.Request = req
 	c.Params = gin.Params{
 		gin.Param{Key: "id", Value: ingredient.ID.String()},
@@ -582,6 +589,7 @@ func TestIngredientDelete_InUseConflict(t *testing.T) {
 	req := httptest.NewRequest("DELETE", "http://example.com/api/v2/ingredient/1", nil)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
+	oidc.SetPrincipal(c, &oidc.Principal{UserID: testCreatedBy.String()})
 	c.Request = req
 	c.Params = gin.Params{
 		gin.Param{Key: "id", Value: ingredient.ID.String()},
@@ -657,6 +665,7 @@ func TestIngredientUpdate_Refused(t *testing.T) {
 		body, _ := json.Marshal(models.IngredientDTO{Name: name})
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
+		oidc.SetPrincipal(c, &oidc.Principal{UserID: testCreatedBy.String()})
 		c.Request = httptest.NewRequest(http.MethodPut, "/", bytes.NewReader(body))
 		c.Params = gin.Params{{Key: "id", Value: uuid.NewString()}}
 
@@ -678,5 +687,42 @@ func TestIngredientCreate_InvalidValue(t *testing.T) {
 
 		assert.Equal(t, http.StatusBadRequest, w.Code, target)
 		assert.JSONEq(t, `{"error":"density is wrong"}`, w.Body.String(), target)
+	}
+}
+
+func (s *IngredientServiceMock) FindGaps(pagination models.PaginationRequest, query string) (models.PaginatedResponse[models.IngredientDTO], error) {
+	return models.SinglePage([]models.IngredientDTO{{Name: "gap for " + query}}), nil
+}
+
+func TestIngredientGetAll_Missing(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := NewIngredientHandlers(&IngredientServiceMock{}, &LoggerInterfaceMock{})
+
+	for query, want := range map[string]int{"true": http.StatusOK, "false": http.StatusBadRequest, "": http.StatusBadRequest, "TRUE": http.StatusBadRequest} {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v2/ingredient?q=flour&missing="+query, nil)
+
+		h.GetAll(c)
+
+		assert.Equal(t, want, w.Code, query)
+		if want == http.StatusOK {
+			assert.Contains(t, w.Body.String(), "gap for flour")
+		}
+	}
+}
+
+func TestIngredientChanges_NoPrincipal(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := NewIngredientHandlers(&IngredientServiceMock{}, &LoggerInterfaceMock{})
+
+	for _, change := range []gin.HandlerFunc{h.Update, h.Delete} {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodPut, "/", nil)
+
+		change(c)
+
+		assert.Equal(t, http.StatusUnauthorized, w.Code)
 	}
 }

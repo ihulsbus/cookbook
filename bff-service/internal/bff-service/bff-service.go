@@ -47,6 +47,14 @@ func BFFService(ctx context.Context) {
 		bff.PUT("/recipe/:id", c.RecipeHandlers.Update)
 	}
 
+	admin := bff.Group("/admin")
+	admin.Use(c.OIDCModule.RequireRole("cookbook-admin"))
+	{
+		admin.GET("/problems", c.AdminHandlers.Problems)
+		admin.GET("/changes", c.AdminHandlers.Changes)
+		admin.GET("/changes/users", c.AdminHandlers.ChangeUsers)
+	}
+
 	srv := &http.Server{
 		Handler:      router,
 		Addr:         ":" + strconv.Itoa(c.Configuration.Global.ListenPort),

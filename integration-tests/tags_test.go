@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/ihulsbus/cookbook/shared/changelog"
 	m "github.com/ihulsbus/cookbook/shared/models"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -16,24 +17,19 @@ import (
 const tagPath = "/api/v2/metadata/tag"
 
 type tagConflict struct {
-	Error string   `json:"error"`
-	Tag   m.TagDTO `json:"tag"`
+	Error string     `json:"error"`
+	Tag   m.NamedDTO `json:"tag"`
 }
 
-func createTag(t *testing.T, caller user, name string) m.TagDTO {
+func createTag(t *testing.T, caller user, name string) m.NamedDTO {
 	t.Helper()
-	return decode[m.TagDTO](t, send(t, caller, http.MethodPost, env.metadata, tagPath, m.TagDTO{Name: name}), http.StatusCreated)
+	return decode[m.NamedDTO](t, send(t, caller, http.MethodPost, env.metadata, tagPath, m.NamedDTO{Name: name}), http.StatusCreated)
 }
 
 // listTags returns every tag by its ID.
-func listTags(t *testing.T, caller user) map[uuid.UUID]m.TagDTO {
+func listTags(t *testing.T, caller user) map[uuid.UUID]m.NamedDTO {
 	t.Helper()
-	page := decode[m.PaginatedResponse[m.TagDTO]](t, send(t, caller, http.MethodGet, env.metadata, tagPath+"?limit=100", nil), http.StatusOK)
-	tags := make(map[uuid.UUID]m.TagDTO, len(page.Data))
-	for _, tag := range page.Data {
-		tags[tag.ID] = tag
-	}
-	return tags
+	return listNamed(t, caller, "tag")
 }
 
 func tagNames(t *testing.T, caller user, recipeID uuid.UUID) []string {
@@ -53,7 +49,9 @@ func TestOldTagsAreMergedOnStartup(t *testing.T) {
 	old := oldTags
 
 	tagsOf := func(recipeID uuid.UUID) []uuid.UUID {
-		rows, err := env.metadata.db.Query(t.Context(), `SELECT tag_id FROM recipe_tags WHERE recipe_metadata_recipe_id = $1`, recipeID.String())
+		rows, err := env.metadata.db.Query(t.Context(), `
+			SELECT tag_id FROM recipe_tags JOIN tags ON tags.id = tag_id AND tags.deleted_at IS NULL
+			WHERE recipe_metadata_recipe_id = $1`, recipeID.String())
 		require.NoError(t, err)
 		defer rows.Close()
 		var ids []uuid.UUID
@@ -74,6 +72,23 @@ func TestOldTagsAreMergedOnStartup(t *testing.T) {
 	assert.Equal(t, "Vegan", tags[old.oldest].Name)
 	assert.NotContains(t, tags, old.duplicate)
 	assert.NotContains(t, tags, old.deleted)
+
+	var cuisine uuid.UUID
+	require.NoError(t, env.metadata.db.QueryRow(t.Context(), `SELECT cuisine_type_id FROM recipe_metadata WHERE recipe_id = $1`, old.recipeDuplicate.String()).Scan(&cuisine))
+	assert.Equal(t, old.cuisine, cuisine)
+	cuisines := listNamed(t, env.issuer.newUser(t), "cuisinetype")
+	assert.Equal(t, "Italian", cuisines[old.cuisine].Name)
+	assert.NotContains(t, cuisines, old.duplicateCuisine)
+	for _, cuisine := range cuisines {
+		assert.NotEqual(t, "Greek", cuisine.Name, "a default that was deleted before does not come back")
+	}
+
+	admin := env.issuer.newUser(t, "cookbook-admin")
+	merged := listChanges(t, admin, env.metadata, "/api/v2/metadata/changes?user=system&subject="+old.duplicate.String())
+	require.Len(t, merged, 1)
+	assert.Equal(t, changelog.ActionMerged, merged[0].Action)
+	assert.Equal(t, []changelog.Change{{Field: "merged_into", New: "Vegan"}}, merged[0].Changes)
+	assert.Nil(t, merged[0].UserID)
 }
 
 func TestTagDuplicatesAreRefused(t *testing.T) {
@@ -84,19 +99,19 @@ func TestTagDuplicatesAreRefused(t *testing.T) {
 	other := createTag(t, caller, "Other "+uuid.NewString())
 
 	for _, variant := range []string{" " + strings.ToLower(name), strings.ToUpper(name), strings.Replace(name, "é", "e", 1), strings.Replace(name, " ", "   ", 1)} {
-		conflict := decode[tagConflict](t, send(t, caller, http.MethodPost, env.metadata, tagPath, m.TagDTO{Name: variant}), http.StatusConflict)
+		conflict := decode[tagConflict](t, send(t, caller, http.MethodPost, env.metadata, tagPath, m.NamedDTO{Name: variant}), http.StatusConflict)
 		assert.Equal(t, tag, conflict.Tag, variant)
 	}
-	conflict := decode[tagConflict](t, send(t, admin, http.MethodPut, env.metadata, tagPath+"/"+other.ID.String(), m.TagDTO{Name: strings.ToUpper(name)}), http.StatusConflict)
+	conflict := decode[tagConflict](t, send(t, admin, http.MethodPut, env.metadata, tagPath+"/"+other.ID.String(), m.NamedDTO{Name: strings.ToUpper(name)}), http.StatusConflict)
 	assert.Equal(t, tag, conflict.Tag)
 
-	renamed := decode[m.TagDTO](t, send(t, admin, http.MethodPut, env.metadata, tagPath+"/"+tag.ID.String(), m.TagDTO{Name: strings.ToUpper(name)}), http.StatusOK)
+	renamed := decode[m.NamedDTO](t, send(t, admin, http.MethodPut, env.metadata, tagPath+"/"+tag.ID.String(), m.NamedDTO{Name: strings.ToUpper(name)}), http.StatusOK)
 	assert.Equal(t, strings.ToUpper(name), renamed.Name, "changing only case is allowed")
 
 	for _, bad := range []string{"", "   ", strings.Repeat("a", 101)} {
-		assert.Equal(t, http.StatusBadRequest, send(t, caller, http.MethodPost, env.metadata, tagPath, m.TagDTO{Name: bad}).status, "%q", bad)
+		assert.Equal(t, http.StatusBadRequest, send(t, caller, http.MethodPost, env.metadata, tagPath, m.NamedDTO{Name: bad}).status, "%q", bad)
 	}
-	assert.Equal(t, http.StatusForbidden, send(t, caller, http.MethodPut, env.metadata, tagPath+"/"+tag.ID.String(), m.TagDTO{Name: "x"}).status)
+	assert.Equal(t, http.StatusForbidden, send(t, caller, http.MethodPut, env.metadata, tagPath+"/"+tag.ID.String(), m.NamedDTO{Name: "x"}).status)
 	assert.Equal(t, http.StatusForbidden, send(t, caller, http.MethodDelete, env.metadata, tagPath+"/"+tag.ID.String(), nil).status)
 }
 
@@ -109,7 +124,7 @@ func TestTagIsRenamedAndDeletedOnRecipes(t *testing.T) {
 	path := tagPath + "/" + tag.ID.String()
 
 	metadata := newMetadata(t, owner, recipe.ID)
-	metadata.Tags = []m.TagDTO{tag}
+	metadata.Tags = []m.TagDTO{{ID: tag.ID, Name: tag.Name}}
 	saved := send(t, owner, http.MethodPost, env.metadata, "/api/v2/metadata/recipe/"+recipe.ID.String(), metadata)
 	require.Equal(t, http.StatusCreated, saved.status, string(saved.body))
 
@@ -119,7 +134,7 @@ func TestTagIsRenamedAndDeletedOnRecipes(t *testing.T) {
 	assert.Nil(t, listTags(t, owner)[tag.ID].RecipeCount, "counts reveal other people's private recipes")
 
 	renamed := "Holiday " + uuid.NewString()
-	decode[m.TagDTO](t, send(t, admin, http.MethodPut, env.metadata, path, m.TagDTO{Name: renamed}), http.StatusOK)
+	decode[m.NamedDTO](t, send(t, admin, http.MethodPut, env.metadata, path, m.NamedDTO{Name: renamed}), http.StatusOK)
 	assert.Equal(t, []string{renamed}, tagNames(t, owner, recipe.ID))
 
 	require.Equal(t, http.StatusNoContent, send(t, admin, http.MethodDelete, env.metadata, path, nil).status)

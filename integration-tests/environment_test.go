@@ -38,6 +38,8 @@ type environment struct {
 	postgres   testcontainers.Container
 	issuer     *issuer
 
+	stack stackConfig
+
 	recipe, ingredient, instruction, metadata *service
 
 	broker *amqp.Connection
@@ -111,6 +113,7 @@ func startEnvironment(ctx context.Context) (*environment, error) {
 	if stack.recipeInternalPort, err = freePort(); err != nil {
 		return e, err
 	}
+	e.stack = stack
 	for _, target := range []struct {
 		service **service
 		name    string
@@ -237,14 +240,17 @@ func createOldAmounts(ctx context.Context, postgresAddr string) error {
 }
 
 // oldTags are stored before metadata-service starts for the first time, in
-// tables from before duplicate tags were refused.
+// tables from before duplicate tags and cuisines were refused.
 var oldTags = struct {
 	oldest, duplicate, deleted, unrelated, deletedAlone uuid.UUID
 	// The recipes are named after the tags they had.
 	recipeOldest, recipeDuplicate, recipeBoth, recipeDeleted uuid.UUID
+	// recipeDuplicate has duplicateCuisine.
+	cuisine, duplicateCuisine uuid.UUID
 }{
 	uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(),
 	uuid.New(), uuid.New(), uuid.New(), uuid.New(),
+	uuid.New(), uuid.New(),
 }
 
 func createOldTags(ctx context.Context, postgresAddr string) error {
@@ -260,6 +266,11 @@ func createOldTags(ctx context.Context, postgresAddr string) error {
 			CONSTRAINT uni_tags_name UNIQUE (name)
 		);
 		CREATE INDEX idx_tags_deleted_at ON tags (deleted_at);
+		CREATE TABLE cuisine_types (
+			id uuid DEFAULT uuidv7() PRIMARY KEY, name varchar(100) NOT NULL,
+			created_at timestamptz, updated_at timestamptz, deleted_at timestamptz,
+			CONSTRAINT uni_cuisine_types_name UNIQUE (name)
+		);
 		CREATE TABLE recipe_metadata (
 			recipe_id text PRIMARY KEY, cuisine_type_id uuid, difficulty_level_id uuid,
 			preparation_time bigint, serving_count bigint
@@ -282,6 +293,13 @@ func createOldTags(ctx context.Context, postgresAddr string) error {
 	}
 	if _, err = db.Exec(ctx, `INSERT INTO recipe_metadata (recipe_id) VALUES ($1), ($2), ($3), ($4)`,
 		old.recipeOldest.String(), old.recipeDuplicate.String(), old.recipeBoth.String(), old.recipeDeleted.String()); err != nil {
+		return err
+	}
+	if _, err = db.Exec(ctx, `INSERT INTO cuisine_types (id, name, created_at) VALUES ($1, 'Italian', '2025-01-01'), ($2, 'itálian ', '2025-02-01')`,
+		old.cuisine, old.duplicateCuisine); err != nil {
+		return err
+	}
+	if _, err = db.Exec(ctx, `UPDATE recipe_metadata SET cuisine_type_id = $1 WHERE recipe_id = $2`, old.duplicateCuisine, old.recipeDuplicate.String()); err != nil {
 		return err
 	}
 	_, err = db.Exec(ctx, `INSERT INTO recipe_tags VALUES ($1, $5), ($2, $6), ($3, $5), ($3, $6), ($4, $7), ($4, $8)`,
