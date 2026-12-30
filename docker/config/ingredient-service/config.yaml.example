@@ -43,3 +43,7 @@ rabbitmq:
 # Authorizer's projection-miss fallback, never called at startup.
 recipeServiceInternal:
   baseURL: http://recipe-service:9090
+
+# Changes of shared data stay in the change log for this long.
+changeLog:
+  retentionDays: 730

@@ -11,6 +11,7 @@ use (
 	./recipe-service
 	./search-service
 	./shared/authz
+	./shared/changelog
 	./shared/healthchecks
 	./shared/http
 	./shared/httpclient

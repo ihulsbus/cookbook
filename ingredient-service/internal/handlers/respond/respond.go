@@ -1,4 +1,4 @@
-// Package respond holds the error responses that the catalog handlers share.
+// Package respond holds what the catalog handlers share.
 package respond
 
 import (
@@ -8,6 +8,10 @@ import (
 	"ingredient-service/internal/services/invalid"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	hh "github.com/ihulsbus/cookbook/shared/http"
+	m "github.com/ihulsbus/cookbook/shared/models"
+	"github.com/ihulsbus/cookbook/shared/oidc"
 )
 
 // UpdateError answers a failed update of a catalog entry. entity names its
@@ -26,4 +30,24 @@ func UpdateError(ctx *gin.Context, err error, entity, taken string) {
 	}
 
 	ctx.JSON(status, gin.H{"error": message})
+}
+
+// UserID returns who makes the request, for the change log. When it returns
+// false, it has answered the request. Every route that uses it has already run
+// RequireAuth or RequireRole.
+func UserID(ctx *gin.Context, logger m.LoggerInterface) (uuid.UUID, bool) {
+	p, ok := oidc.PrincipalFromContext(ctx)
+	if !ok {
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "missing authenticated principal"})
+		return uuid.Nil, false
+	}
+
+	id, err := uuid.Parse(p.UserID)
+	if err != nil {
+		hh.LogWithRequestID(ctx.Request.Context(), logger).Errorf("principal sub %q is not a UUID: %s", p.UserID, err.Error())
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "invalid principal"})
+		return uuid.Nil, false
+	}
+
+	return id, true
 }

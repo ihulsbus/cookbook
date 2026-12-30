@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"github.com/google/uuid"
+	"github.com/ihulsbus/cookbook/shared/changelog"
 	hh "github.com/ihulsbus/cookbook/shared/http"
 	m "github.com/ihulsbus/cookbook/shared/models"
 )
@@ -110,6 +111,24 @@ func (c *IngredientClient) Units(ctx context.Context, ids []uuid.UUID) ([]m.Unit
 	return batch[m.UnitDTO](ctx, c.service, "/unit", "ids", ids, nil)
 }
 
+// CountGaps returns how many ingredients have no density or weight while recipes
+// need it. Admins only.
+func (c *IngredientClient) CountGaps(ctx context.Context) (int64, error) {
+	var page m.PaginatedResponse[m.IngredientDTO]
+	err := c.call(ctx, http.MethodGet, "/ingredient", url.Values{"missing": {"true"}, "limit": {"1"}}, nil, &page)
+	return page.Pagination.Total, err
+}
+
+// Changes reads the change log of ingredients and units. Admins only.
+func (c *IngredientClient) Changes(ctx context.Context, filter changelog.Filter) ([]changelog.Entry, error) {
+	return c.changes(ctx, "/ingredient/changes", filter)
+}
+
+// ChangeUsers returns who changed ingredients and units. Admins only.
+func (c *IngredientClient) ChangeUsers(ctx context.Context) ([]uuid.UUID, error) {
+	return c.changeUsers(ctx, "/ingredient/changes/users")
+}
+
 // InstructionClient calls instruction-service.
 type InstructionClient struct{ service }
 
@@ -165,6 +184,28 @@ func (c *MetadataClient) SearchRecipeIDs(ctx context.Context, category, tag uuid
 // ReplaceMetadata makes metadata the recipe's complete metadata. Idempotent.
 func (c *MetadataClient) ReplaceMetadata(ctx context.Context, recipeID uuid.UUID, metadata m.RecipeMetadataDTO) error {
 	return c.call(ctx, http.MethodPut, "/metadata/recipe/"+recipeID.String(), nil, metadata, nil)
+}
+
+// Changes reads the change log of tags, categories and cuisines. Admins only.
+func (c *MetadataClient) Changes(ctx context.Context, filter changelog.Filter) ([]changelog.Entry, error) {
+	return c.changes(ctx, "/metadata/changes", filter)
+}
+
+// ChangeUsers returns who changed tags, categories and cuisines. Admins only.
+func (c *MetadataClient) ChangeUsers(ctx context.Context) ([]uuid.UUID, error) {
+	return c.changeUsers(ctx, "/metadata/changes/users")
+}
+
+func (s service) changes(ctx context.Context, path string, filter changelog.Filter) ([]changelog.Entry, error) {
+	var entries []changelog.Entry
+	err := s.call(ctx, http.MethodGet, path, filter.Query(), nil, &entries)
+	return entries, err
+}
+
+func (s service) changeUsers(ctx context.Context, path string) ([]uuid.UUID, error) {
+	var users []uuid.UUID
+	err := s.call(ctx, http.MethodGet, path, nil, nil, &users)
+	return users, err
 }
 
 // ImageClient calls image-service.

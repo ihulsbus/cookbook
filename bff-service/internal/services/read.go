@@ -14,8 +14,8 @@ import (
 )
 
 const (
-	// maxOwnerLookups bounds the parallel user-service calls of one page.
-	maxOwnerLookups = 8
+	// maxNameLookups bounds the parallel user-service calls of one page.
+	maxNameLookups = 8
 
 	// browseSort keeps paging stable: recipe-service leaves the order
 	// undefined without a sort.
@@ -280,7 +280,7 @@ func (s *ReadService) Browse(ctx context.Context, callerID uuid.UUID, q BrowseQu
 		return nil
 	})
 	group.Go(func() error {
-		owners, ownersErr = s.ownerNames(ctx, ownerIDs)
+		owners, ownersErr = userNames(ctx, s.Users, ownerIDs, "")
 		return nil
 	})
 	_ = group.Wait() // every failure above is optional and kept in its own variable
@@ -308,33 +308,6 @@ func (s *ReadService) Browse(ctx context.Context, callerID uuid.UUID, q BrowseQu
 		PaginatedResponse: m.PaginatedResponse[RecipeCard]{Data: cards, Pagination: page.Pagination},
 		Warnings:          warnings,
 	}, nil
-}
-
-// ownerNames resolves each distinct owner once. It returns the names it could
-// find along with the first error. An owner that no longer exists is not an
-// error and stays nameless.
-func (s *ReadService) ownerNames(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error) {
-	found := make([]string, len(ids))
-
-	var group errgroup.Group
-	group.SetLimit(maxOwnerLookups)
-	for i, id := range ids {
-		group.Go(func() error {
-			name, err := s.Users.DisplayName(ctx, id)
-			if err != nil && !clients.IsNotFound(err) {
-				return err
-			}
-			found[i] = name
-			return nil
-		})
-	}
-	err := group.Wait()
-
-	names := make(map[uuid.UUID]string, len(ids))
-	for i, id := range ids {
-		names[id] = found[i]
-	}
-	return names, err
 }
 
 // warn logs err and appends a warning for part, or does nothing on success.

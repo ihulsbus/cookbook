@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/ihulsbus/cookbook/shared/changelog"
 	hh "github.com/ihulsbus/cookbook/shared/http"
 	hc "github.com/ihulsbus/cookbook/shared/httpclient"
 	m "github.com/ihulsbus/cookbook/shared/models"
@@ -285,4 +286,52 @@ func TestSearchRecipeIDs(t *testing.T) {
 	badURL, badDoer, _ := downstream(t, http.StatusInternalServerError, ``)
 	_, err = NewMetadataClient(badURL, badDoer).SearchRecipeIDs(callerContext(), uuid.Nil, tag)
 	assert.Error(t, err)
+}
+
+func TestAdminReads(t *testing.T) {
+	t.Parallel()
+	id := uuid.New()
+	filter := changelog.Filter{Kind: changelog.KindTag, SubjectID: id, Limit: 5}
+	entry := `[{"id":"` + id.String() + `","kind":"tag","action":"renamed","changes":[{"field":"name","old":"a","new":"b"}]}]`
+
+	for _, tt := range []struct {
+		name, body, path string
+		query            map[string][]string
+		call             func(url string, doer HTTPDoer) (any, error)
+		want             any
+	}{
+		{"gaps", `{"data":[],"pagination":{"total":12}}`, "/api/v2/ingredient", map[string][]string{"missing": {"true"}, "limit": {"1"}},
+			func(url string, doer HTTPDoer) (any, error) {
+				return NewIngredientClient(url, doer).CountGaps(callerContext())
+			}, int64(12)},
+		{"ingredient changes", entry, "/api/v2/ingredient/changes", filter.Query(),
+			func(url string, doer HTTPDoer) (any, error) {
+				return NewIngredientClient(url, doer).Changes(callerContext(), filter)
+			}, []changelog.Entry{{ID: id, Kind: "tag", Action: "renamed", Changes: []changelog.Change{{Field: "name", Old: "a", New: "b"}}}}},
+		{"metadata changes", `[]`, "/api/v2/metadata/changes", filter.Query(),
+			func(url string, doer HTTPDoer) (any, error) {
+				return NewMetadataClient(url, doer).Changes(callerContext(), filter)
+			}, []changelog.Entry{}},
+		{"ingredient users", `["` + id.String() + `"]`, "/api/v2/ingredient/changes/users", map[string][]string{},
+			func(url string, doer HTTPDoer) (any, error) {
+				return NewIngredientClient(url, doer).ChangeUsers(callerContext())
+			}, []uuid.UUID{id}},
+		{"metadata users", `[]`, "/api/v2/metadata/changes/users", map[string][]string{},
+			func(url string, doer HTTPDoer) (any, error) {
+				return NewMetadataClient(url, doer).ChangeUsers(callerContext())
+			}, []uuid.UUID{}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			url, doer, requests := downstream(t, http.StatusOK, tt.body)
+
+			got, err := tt.call(url, doer)
+
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+			require.Len(t, *requests, 1)
+			assert.Equal(t, tt.path, (*requests)[0].path)
+			assert.Equal(t, tt.query, (*requests)[0].query)
+		})
+	}
 }

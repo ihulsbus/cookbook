@@ -67,6 +67,23 @@ type IngredientDTO struct {
 	GramsPerPiece *decimal.Decimal `json:"grams_per_piece,omitempty" swaggertype:"string" example:"50"`
 	CreatedAt     time.Time        `json:"created_at"`
 	UpdatedAt     time.Time        `json:"updated_at"`
+	// MissingInRecipes is only set in the list of missing values: the number of
+	// recipes that need the density or weight this ingredient does not have.
+	// It includes private recipes, so it is for admins only. Read-only.
+	MissingInRecipes *int64 `json:"missing_in_recipes,omitempty"`
+}
+
+// IngredientGap is an ingredient without a density or weight that recipes need.
+type IngredientGap struct {
+	Ingredient
+	MissingInRecipes int64
+}
+
+// ConvertToDTO includes the number of recipes.
+func (g IngredientGap) ConvertToDTO() IngredientDTO {
+	dto := g.Ingredient.ConvertToDTO()
+	dto.MissingInRecipes = &g.MissingInRecipes
+	return dto
 }
 
 func (i IngredientDTO) ConvertFromDTO() Ingredient {

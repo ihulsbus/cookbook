@@ -40,7 +40,7 @@ func TestIngredientDelete_InUse(t *testing.T) {
 			t.Parallel()
 			s := NewIngredientService(&IngredientRepositoryMock{}, tt.usage)
 
-			err := s.Delete(models.IngredientDTO{ID: ingredient.ID, Name: "delete"})
+			err := s.Delete(models.IngredientDTO{ID: ingredient.ID, Name: "delete"}, uuid.New())
 
 			if tt.wantErr == "" {
 				assert.NoError(t, err)

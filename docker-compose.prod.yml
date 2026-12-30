@@ -358,6 +358,10 @@ configs:
         purgeInterval: 1h
         purgeBatchSize: 100
 
+      # Changes of shared data stay in the change log for this long.
+      changeLog:
+        retentionDays: 730
+
       # Where a recipe's book is linked to; {isbn} becomes its ISBN-13.
       bookLink:
         urlTemplate: "https://libris.nl/zoek?q={isbn}"

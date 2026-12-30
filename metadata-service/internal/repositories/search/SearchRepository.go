@@ -42,7 +42,8 @@ func (r *SearchRepository) SearchMetadata(request m.MetadataSearchRequest, reque
 	query := r.db.
 		Preload("Categories").
 		Preload("Tags").
-		Where("recipe_id IN (?)", readable)
+		// recipe_accesses has the IDs as uuid, recipe_metadata as text.
+		Where("recipe_id::text IN (SELECT readable.recipe_id::text FROM (?) AS readable)", readable)
 
 	if isSet(request.RecipeID) {
 		query = query.Where("recipe_id = ?", *request.RecipeID)

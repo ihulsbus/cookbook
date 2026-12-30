@@ -4,34 +4,30 @@ import (
 	"context"
 	"time"
 
-	ch "metadata-service/internal/handlers/category"
-	cuh "metadata-service/internal/handlers/cuisinetype"
 	dh "metadata-service/internal/handlers/difficultylevel"
 	mh "metadata-service/internal/handlers/metadata"
+	nh "metadata-service/internal/handlers/named"
 	ph "metadata-service/internal/handlers/preparationtimes"
 	sh "metadata-service/internal/handlers/search"
-	th "metadata-service/internal/handlers/tag"
+	"metadata-service/internal/named"
 
 	az "github.com/ihulsbus/cookbook/shared/authz"
+	"github.com/ihulsbus/cookbook/shared/changelog"
 	healthh "github.com/ihulsbus/cookbook/shared/healthchecks"
 	hc "github.com/ihulsbus/cookbook/shared/httpclient"
 	rmq "github.com/ihulsbus/cookbook/shared/rabbitmq"
 
-	cr "metadata-service/internal/repositories/category"
-	cur "metadata-service/internal/repositories/cuisinetype"
 	dr "metadata-service/internal/repositories/difficultylevel"
 	mr "metadata-service/internal/repositories/metadata"
+	nr "metadata-service/internal/repositories/named"
 	pr "metadata-service/internal/repositories/preparationtime"
 	sr "metadata-service/internal/repositories/search"
-	tr "metadata-service/internal/repositories/tag"
 
 	ps "metadata-service/internal/services/PreparationTimes"
-	cs "metadata-service/internal/services/category"
-	cus "metadata-service/internal/services/cuisinetype"
 	ds "metadata-service/internal/services/difficultylevel"
 	ms "metadata-service/internal/services/metadata"
+	ns "metadata-service/internal/services/named"
 	ss "metadata-service/internal/services/search"
-	ts "metadata-service/internal/services/tag"
 
 	m "github.com/ihulsbus/cookbook/shared/models"
 
@@ -61,33 +57,36 @@ var (
 	DatabaseClient *gorm.DB
 	RabbitMQClient *rmq.RabbitMQ
 
-	CategoryRepository        *cr.CategoryRepository
-	CuisineTypeRepository     *cur.CuisineTypeRepository
+	CategoryRepository        *nr.NamedRepository
+	CuisineTypeRepository     *nr.NamedRepository
 	DifficultyLevelRepository *dr.DifficultyLevelRepository
 	SearchRepository          *sr.SearchRepository
-	TagRepository             *tr.TagRepository
+	TagRepository             *nr.NamedRepository
 	MetadataRepository        *mr.RecipeMetadataRepository
 	PreparationRepository     *pr.PreparationTimeRepository
 
-	CategoryService        *cs.CategoryService
-	CuisineTypeService     *cus.CuisineTypeService
+	CategoryService        *ns.NamedService
+	CuisineTypeService     *ns.NamedService
 	DifficultyLevelService *ds.DifficultyLevelService
 	SearchService          *ss.SearchService
-	TagService             *ts.TagService
+	TagService             *ns.NamedService
 	MetadataService        *ms.MetadataService
 	PreparationTimeService *ps.PreparationTime
+
+	ChangeLog *changelog.Log
 
 	// Recipe access: see ingredient-service's config.go for the same pattern.
 	Authorizer *az.Authorizer
 	Projector  *az.Projector
 
-	CategoryHandlers        *ch.CategoryHandlers
-	CuisineTypeHandlers     *cuh.CuisineTypeHandlers
+	CategoryHandlers        *nh.NamedHandlers
+	CuisineTypeHandlers     *nh.NamedHandlers
 	DifficultyLevelHandlers *dh.DifficultyLevelHandlers
 	SearchHandlers          *sh.SearchHandlers
-	TagHandlers             *th.TagHandlers
+	TagHandlers             *nh.NamedHandlers
 	MetadataHandlers        *mh.MetadataHandlers
 	HealthHandler           *healthh.Handlers
+	ChangeLogHandlers       *changelog.Handlers
 	PreparationTimeHandler  *ph.PreparationTime
 )
 
@@ -112,8 +111,7 @@ func init() {
 	}
 
 	initDatabase()
-	initCategories()
-	initCuisineTypes()
+	initDefaultNames()
 	initDifficultyLevels()
 	initCors()
 
@@ -131,19 +129,21 @@ func init() {
 		Logger,
 	)
 
-	CategoryRepository = cr.NewCategoryRepository(DatabaseClient)
-	CuisineTypeRepository = cur.NewCuisineTypeRepository(DatabaseClient)
+	CategoryRepository = nr.NewNamedRepository(DatabaseClient, named.Category)
+	CuisineTypeRepository = nr.NewNamedRepository(DatabaseClient, named.Cuisine)
 	DifficultyLevelRepository = dr.NewDifficultyLevelRepository(DatabaseClient)
 	SearchRepository = sr.NewSearchRepository(DatabaseClient)
-	TagRepository = tr.NewTagRepository(DatabaseClient)
+	TagRepository = nr.NewNamedRepository(DatabaseClient, named.Tag)
 	MetadataRepository = mr.NewRecipeMetadataRepository(DatabaseClient)
 	PreparationRepository = pr.NewPreparationTimeRepository(DatabaseClient)
 
-	CategoryService = cs.NewCategoryService(CategoryRepository)
-	CuisineTypeService = cus.NewCuisineTypeService(CuisineTypeRepository)
+	ChangeLog = changelog.NewLog(DatabaseClient)
+
+	CategoryService = ns.NewNamedService(CategoryRepository, named.Category)
+	CuisineTypeService = ns.NewNamedService(CuisineTypeRepository, named.Cuisine)
 	DifficultyLevelService = ds.NewDifficultyLevelService(DifficultyLevelRepository)
 	SearchService = ss.NewSearchService(SearchRepository)
-	TagService = ts.NewTagService(TagRepository)
+	TagService = ns.NewNamedService(TagRepository, named.Tag)
 	MetadataService = ms.NewMetadataService(MetadataRepository)
 	PreparationTimeService = ps.NewPreparationTimeService(PreparationRepository)
 
@@ -152,12 +152,13 @@ func init() {
 	fallbackClient := hc.NewInternalHTTPClient(5*time.Second, Logger, nil, nil)
 	Authorizer.SetMissFallback(az.NewRecipeServiceFallback(fallbackClient, Configuration.RecipeServiceInternal.BaseURL, Projector))
 
-	CategoryHandlers = ch.NewCategoryHandlers(CategoryService, Logger)
-	CuisineTypeHandlers = cuh.NewCuisineTypeHandlers(CuisineTypeService, Logger)
+	CategoryHandlers = nh.NewNamedHandlers(CategoryService, named.Category, Logger)
+	CuisineTypeHandlers = nh.NewNamedHandlers(CuisineTypeService, named.Cuisine, Logger)
 	DifficultyLevelHandlers = dh.NewDifficultyLevelHandlers(DifficultyLevelService, Logger)
 	SearchHandlers = sh.NewSearchHandlers(SearchService, Logger)
-	TagHandlers = th.NewTagHandlers(TagService, Logger)
+	TagHandlers = nh.NewNamedHandlers(TagService, named.Tag, Logger)
 	MetadataHandlers = mh.NewMetadataHandlers(MetadataService, Authorizer, Logger)
 	PreparationTimeHandler = ph.NewPreparationTimeHandlers(PreparationTimeService, Logger)
+	ChangeLogHandlers = changelog.NewHandlers(ChangeLog, Logger)
 	HealthHandler = healthh.NewHealthHandlers(DatabaseClient, Logger)
 }

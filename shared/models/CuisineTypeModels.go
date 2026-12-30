@@ -59,7 +59,7 @@ func (c CuisineType) ConvertAllToDTO(cuisineTypes []CuisineType) []CuisineTypeDT
 
 type CuisineTypeDTO struct {
 	ID   uuid.UUID `json:"id,omitempty" binding:"uuid"` // ID can be omitted for create operations
-	Name string    `json:"name" binding:"required,min=1,max=255"`
+	Name string    `json:"name" binding:"required,min=1,max=100"`
 }
 
 func (c CuisineTypeDTO) ConvertFromDTO() CuisineType {

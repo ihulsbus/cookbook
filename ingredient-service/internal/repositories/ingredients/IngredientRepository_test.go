@@ -10,6 +10,7 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/google/uuid"
+	"github.com/ihulsbus/cookbook/shared/changelog"
 	m "github.com/ihulsbus/cookbook/shared/models"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
@@ -25,6 +26,31 @@ var (
 		CreatedBy: uuid.New(),
 	}
 )
+
+// testUser makes every change, except creating: that is ingredient.CreatedBy.
+var testUser = uuid.New()
+
+// expectLock expects ingredient to be read for the change log. Its density is
+// one that every update in these tests clears.
+func expectLock(mock sqlmock.Sqlmock) {
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "ingredients" WHERE id = $1 AND "ingredients"."deleted_at" IS NULL LIMIT $2 FOR UPDATE`)).
+		WithArgs(ingredient.ID, 1).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "density_g_per_ml"}).AddRow(ingredient.ID, ingredient.Name, "0.5300"))
+}
+
+func expectLog(mock sqlmock.Sqlmock, action changelog.Action) {
+	by, changes := testUser, map[changelog.Action]string{
+		changelog.ActionCreated: `[{"field":"name","new":"ingredient"}]`,
+		changelog.ActionChanged: `[{"field":"density_g_per_ml","old":"0.53"}]`,
+		changelog.ActionDeleted: `[{"field":"name","old":"ingredient"},{"field":"density_g_per_ml","old":"0.53"}]`,
+	}[action]
+	if action == changelog.ActionCreated {
+		by = ingredient.CreatedBy
+	}
+	mock.ExpectExec(`INSERT INTO "change_log"`).
+		WithArgs(sqlmock.AnyArg(), changelog.KindIngredient, sqlmock.AnyArg(), ingredient.Name, action, by, changes, sqlmock.AnyArg()).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+}
 
 func newMockDatabase(t *testing.T) (*gorm.DB, sqlmock.Sqlmock) {
 
@@ -185,11 +211,13 @@ func TestIngredientCreate_OK(t *testing.T) {
 		).
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).
 			AddRow(ingredient.ID))
+	expectLog(mock, changelog.Action("created"))
 	mock.ExpectCommit()
 	result, err := r.Create(ingredient)
 
 	assert.NoError(t, err)
 	assert.IsType(t, m.Ingredient{}, result)
+	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
 func TestIngredientCreate_Err(t *testing.T) {
@@ -222,6 +250,7 @@ func TestIngredientUpdate_OK(t *testing.T) {
 	r := NewIngredientRepository(db)
 
 	mock.ExpectBegin()
+	expectLock(mock)
 	expectFreeName(mock)
 	mock.ExpectExec(regexp.QuoteMeta(`UPDATE "ingredients" SET "name"=$1,"density_g_per_ml"=$2,"grams_per_piece"=$3,"updated_at"=$4 WHERE "ingredients"."deleted_at" IS NULL AND "id" = $5`)).
 		WithArgs(
@@ -232,11 +261,13 @@ func TestIngredientUpdate_OK(t *testing.T) {
 			ingredient.ID,
 		).
 		WillReturnResult(sqlmock.NewResult(1, 1))
+	expectLog(mock, changelog.Action("changed"))
 	mock.ExpectCommit()
-	result, err := r.Update(ingredient)
+	result, err := r.Update(ingredient, testUser)
 
 	assert.NoError(t, err)
 	assert.IsType(t, m.Ingredient{}, result)
+	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
 func TestIngredientUpdate_Err(t *testing.T) {
@@ -244,6 +275,7 @@ func TestIngredientUpdate_Err(t *testing.T) {
 	r := NewIngredientRepository(db)
 
 	mock.ExpectBegin()
+	expectLock(mock)
 	expectFreeName(mock)
 	mock.ExpectExec(regexp.QuoteMeta(`UPDATE "ingredients" SET "name"=$1,"density_g_per_ml"=$2,"grams_per_piece"=$3,"updated_at"=$4 WHERE "ingredients"."deleted_at" IS NULL AND "id" = $5`)).
 		WithArgs(
@@ -256,7 +288,7 @@ func TestIngredientUpdate_Err(t *testing.T) {
 		WillReturnError(errors.New("error"))
 	mock.ExpectRollback()
 
-	_, err := r.Update(ingredient)
+	_, err := r.Update(ingredient, testUser)
 
 	assert.Error(t, err)
 	assert.EqualError(t, err, "error")
@@ -266,11 +298,12 @@ func TestIngredientUpdate_Duplicate(t *testing.T) {
 	db, mock := newMockDatabase(t)
 
 	mock.ExpectBegin()
+	expectLock(mock)
 	expectFreeName(mock)
 	mock.ExpectExec(`UPDATE "ingredients"`).WillReturnError(&pgconn.PgError{Code: pgUniqueViolation})
 	mock.ExpectRollback()
 
-	_, err := NewIngredientRepository(db).Update(ingredient)
+	_, err := NewIngredientRepository(db).Update(ingredient, testUser)
 
 	assert.EqualError(t, err, "duplicate")
 }
@@ -335,17 +368,20 @@ func TestIngredientDelete_OK(t *testing.T) {
 	r := NewIngredientRepository(db)
 
 	mock.ExpectBegin()
+	expectLock(mock)
 	mock.ExpectExec(regexp.QuoteMeta(`UPDATE "ingredients" SET "deleted_at"=$1 WHERE "ingredients"."id" = $2 AND "ingredients"."deleted_at" IS NULL`)).
 		WithArgs(
 			sqlmock.AnyArg(),
 			ingredient.ID,
 		).
 		WillReturnResult(sqlmock.NewResult(1, 1))
+	expectLog(mock, changelog.Action("deleted"))
 	mock.ExpectCommit()
 
-	err := r.Delete(ingredient)
+	err := r.Delete(ingredient, testUser)
 
 	assert.NoError(t, err)
+	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
 func TestIngredientDelete_Err(t *testing.T) {
@@ -353,6 +389,7 @@ func TestIngredientDelete_Err(t *testing.T) {
 	r := NewIngredientRepository(db)
 
 	mock.ExpectBegin()
+	expectLock(mock)
 	mock.ExpectExec(regexp.QuoteMeta(`UPDATE "ingredients" SET "deleted_at"=$1 WHERE "ingredients"."id" = $2 AND "ingredients"."deleted_at" IS NULL`)).
 		WithArgs(
 			sqlmock.AnyArg(),
@@ -361,7 +398,7 @@ func TestIngredientDelete_Err(t *testing.T) {
 		WillReturnError(errors.New("error"))
 	mock.ExpectRollback()
 
-	err := r.Delete(ingredient)
+	err := r.Delete(ingredient, testUser)
 
 	assert.Error(t, err)
 	assert.EqualError(t, err, "error")
@@ -381,5 +418,40 @@ func TestIngredientFindByIDs(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Len(t, got, 1)
 	assert.Equal(t, b, got[0].ID)
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestIngredientFindGaps(t *testing.T) {
+	db, mock := newMockDatabase(t)
+	r := NewIngredientRepository(db)
+	const from = `FROM "ingredients" JOIN \( SELECT gap.id, count\(DISTINCT amounts.recipe_id\) AS missing_in_recipes .* GROUP BY gap.id \) gaps ON gaps.id = ingredients.id WHERE normalized_name LIKE \$3 AND "ingredients"."deleted_at" IS NULL`
+
+	mock.ExpectQuery(`SELECT lower`).WillReturnRows(sqlmock.NewRows([]string{"lower"}).AddRow("flour"))
+	mock.ExpectQuery(`SELECT count\(\*\) `+from).
+		WithArgs(m.DimensionVolume, m.DimensionCount, "%flour%").
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(6))
+	mock.ExpectQuery(`SELECT ingredients.\*, gaps.missing_in_recipes `+from+` ORDER BY gaps.missing_in_recipes DESC, normalized_name LIMIT \$4 OFFSET \$5`).
+		WithArgs(m.DimensionVolume, m.DimensionCount, "%flour%", 5, 5).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "missing_in_recipes"}).AddRow(ingredient.ID, "flour", 3))
+
+	gaps, total, err := r.FindGaps(m.NormalizePagination(2, 5), "Flour")
+
+	assert.NoError(t, err)
+	assert.Equal(t, int64(6), total)
+	assert.Equal(t, []m.IngredientGap{{Ingredient: m.Ingredient{ID: ingredient.ID, Name: "flour"}, MissingInRecipes: 3}}, gaps)
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestIngredientFindGaps_Err(t *testing.T) {
+	db, mock := newMockDatabase(t)
+	mock.ExpectQuery(`SELECT lower`).WillReturnError(errors.New("error"))
+	mock.ExpectQuery(`SELECT count`).WillReturnError(errors.New("error"))
+	mock.ExpectQuery(`SELECT count`).WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(6))
+	mock.ExpectQuery(`SELECT ingredients`).WillReturnError(errors.New("error"))
+
+	for _, query := range []string{"flour", "", ""} {
+		_, _, err := NewIngredientRepository(db).FindGaps(m.NormalizePagination(1, 5), query)
+		assert.EqualError(t, err, "error")
+	}
 	assert.NoError(t, mock.ExpectationsWereMet())
 }

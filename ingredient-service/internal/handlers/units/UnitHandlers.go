@@ -18,9 +18,9 @@ type UnitService interface {
 	FindAll(pagination models.PaginationRequest) (models.PaginatedResponse[models.UnitDTO], error)
 	FindByIDs(ids []uuid.UUID) ([]models.UnitDTO, error)
 	FindSingle(unitDTO models.UnitDTO) (models.UnitDTO, error)
-	Create(unitDTO models.UnitDTO) (models.UnitDTO, error)
-	Update(unitDTO models.UnitDTO) (models.UnitDTO, error)
-	Delete(unitDTO models.UnitDTO) error
+	Create(unitDTO models.UnitDTO, by uuid.UUID) (models.UnitDTO, error)
+	Update(unitDTO models.UnitDTO, by uuid.UUID) (models.UnitDTO, error)
+	Delete(unitDTO models.UnitDTO, by uuid.UUID) error
 }
 
 type UnitHandlers struct {
@@ -94,6 +94,11 @@ func (h UnitHandlers) GetSingle(ctx *gin.Context) {
 }
 
 func (h UnitHandlers) Create(ctx *gin.Context) {
+	by, ok := respond.UserID(ctx, h.logger)
+	if !ok {
+		return
+	}
+
 	var unitDTO models.UnitDTO
 	var err error
 
@@ -102,7 +107,7 @@ func (h UnitHandlers) Create(ctx *gin.Context) {
 		return
 	}
 
-	unitDTO, err = h.unitService.Create(unitDTO)
+	unitDTO, err = h.unitService.Create(unitDTO, by)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -112,6 +117,11 @@ func (h UnitHandlers) Create(ctx *gin.Context) {
 }
 
 func (h UnitHandlers) Update(ctx *gin.Context) {
+	by, ok := respond.UserID(ctx, h.logger)
+	if !ok {
+		return
+	}
+
 	var unitDTO models.UnitDTO
 	var err error
 
@@ -129,7 +139,7 @@ func (h UnitHandlers) Update(ctx *gin.Context) {
 	// Deliberately overwritten so the URL param ID wins over any id in the body.
 	unitDTO.ID = id
 
-	unitDTO, err = h.unitService.Update(unitDTO)
+	unitDTO, err = h.unitService.Update(unitDTO, by)
 	if err != nil {
 		respond.UpdateError(ctx, err, "unit", "a unit with this name or abbreviation already exists")
 		return
@@ -139,6 +149,11 @@ func (h UnitHandlers) Update(ctx *gin.Context) {
 }
 
 func (h UnitHandlers) Delete(ctx *gin.Context) {
+	by, ok := respond.UserID(ctx, h.logger)
+	if !ok {
+		return
+	}
+
 	var unitDTO models.UnitDTO
 	var err error
 
@@ -148,7 +163,7 @@ func (h UnitHandlers) Delete(ctx *gin.Context) {
 		return
 	}
 
-	err = h.unitService.Delete(unitDTO)
+	err = h.unitService.Delete(unitDTO, by)
 	var inUse *inuse.Error
 	if errors.As(err, &inUse) {
 		ctx.JSON(http.StatusConflict, gin.H{"error": inUse.Error(), "recipe_count": inUse.RecipeCount})

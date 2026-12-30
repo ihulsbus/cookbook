@@ -7,6 +7,7 @@ require (
 	github.com/gin-contrib/cors v1.7.13
 	github.com/gin-gonic/gin v1.13.0
 	github.com/google/uuid v1.6.0
+	github.com/ihulsbus/cookbook/shared/changelog v0.0.1
 	github.com/ihulsbus/cookbook/shared/healthchecks v0.0.1
 	github.com/ihulsbus/cookbook/shared/http v0.0.1
 	github.com/ihulsbus/cookbook/shared/httpclient v0.0.1
@@ -40,7 +41,6 @@ require (
 	github.com/jinzhu/inflection v1.0.0 // indirect
 	github.com/jinzhu/now v1.1.5 // indirect
 	github.com/json-iterator/go v1.1.12 // indirect
-	github.com/klauspost/compress v1.21.0 // indirect
 	github.com/klauspost/cpuid/v2 v2.4.2 // indirect
 	github.com/leodido/go-urn v1.5.0 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
@@ -85,3 +85,5 @@ replace github.com/ihulsbus/cookbook/shared/httpclient => ../shared/httpclient
 replace github.com/ihulsbus/cookbook/shared/models => ../shared/models
 
 replace github.com/ihulsbus/cookbook/shared/oidc => ../shared/oidc
+
+replace github.com/ihulsbus/cookbook/shared/changelog => ../shared/changelog

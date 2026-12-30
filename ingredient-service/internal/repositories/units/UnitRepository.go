@@ -4,9 +4,11 @@ import (
 	"errors"
 
 	"github.com/google/uuid"
+	"github.com/ihulsbus/cookbook/shared/changelog"
 	m "github.com/ihulsbus/cookbook/shared/models"
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // pgUniqueViolation is Postgres's SQLSTATE for a unique constraint violation.
@@ -64,56 +66,89 @@ func (r UnitRepository) FindSingle(unit m.Unit) (m.Unit, error) {
 	return unit, nil
 }
 
-func (r UnitRepository) Create(unit m.Unit) (m.Unit, error) {
+// subject describes unit for the change log.
+func subject(unit m.Unit) changelog.Subject {
+	return changelog.Subject{
+		Kind: changelog.KindUnit,
+		ID:   unit.ID,
+		Name: unit.FullName,
+		Values: []changelog.Value{
+			{Field: "short_name", Text: unit.ShortName},
+			{Field: "dimension", Text: string(unit.Dimension)},
+			// As the numeric(16,6) column stores it.
+			{Field: "to_base", Text: unit.ToBase.Round(6).String()},
+		},
+	}
+}
 
-	if err := r.db.Transaction(func(tx *gorm.DB) error {
-
+// Create stores a new unit on behalf of user by.
+func (r UnitRepository) Create(unit m.Unit, by uuid.UUID) (m.Unit, error) {
+	err := r.db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&unit).Error; err != nil {
 			return err
 		}
-
-		return nil
-	}); err != nil {
-		return unit, err
-	}
-
-	return unit, nil
+		return changelog.RecordCreate(tx, by, subject(unit))
+	})
+	return unit, err
 }
 
-// Update stores every field of unit. A name or abbreviation that is taken is
-// reported as "duplicate".
-func (r UnitRepository) Update(unit m.Unit) (m.Unit, error) {
-
-	if err := r.db.Transaction(func(tx *gorm.DB) error {
-
-		if err := tx.Model(&unit).Select("FullName", "ShortName", "Dimension", "ToBase").Updates(&unit).Error; err != nil {
-			var pgErr *pgconn.PgError
-			if errors.As(err, &pgErr) && pgErr.Code == pgUniqueViolation {
-				return errors.New("duplicate")
+// CreateDefaults adds those of units whose name and abbreviation are both free.
+func (r UnitRepository) CreateDefaults(units []m.Unit) error {
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		for _, unit := range units {
+			added := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&unit)
+			if added.Error != nil {
+				return added.Error
 			}
-			return err
+			if added.RowsAffected == 0 {
+				continue
+			}
+			if err := changelog.RecordCreate(tx, changelog.System, subject(unit)); err != nil {
+				return err
+			}
 		}
-
 		return nil
-	}); err != nil {
-		return unit, err
-	}
-
-	return unit, nil
+	})
 }
 
-func (r UnitRepository) Delete(unit m.Unit) error {
-
-	if err := r.db.Transaction(func(tx *gorm.DB) error {
-
-		if err := tx.Delete(&unit).Error; err != nil {
+// Update stores every field of unit on behalf of user by. A name or
+// abbreviation that is taken is reported as "duplicate".
+func (r UnitRepository) Update(unit m.Unit, by uuid.UUID) (m.Unit, error) {
+	err := r.db.Transaction(func(tx *gorm.DB) error {
+		existing, err := lock(tx, unit.ID)
+		if err != nil {
 			return err
 		}
-
-		return nil
-	}); err != nil {
-		return err
+		if err := tx.Model(&unit).Select("FullName", "ShortName", "Dimension", "ToBase").Updates(&unit).Error; err != nil {
+			return err
+		}
+		return changelog.RecordUpdate(tx, by, subject(existing), subject(unit))
+	})
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == pgUniqueViolation {
+		err = errors.New("duplicate")
 	}
+	return unit, err
+}
 
-	return nil
+// Delete removes unit on behalf of user by.
+func (r UnitRepository) Delete(unit m.Unit, by uuid.UUID) error {
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		existing, err := lock(tx, unit.ID)
+		if err != nil {
+			return err
+		}
+		if err := tx.Delete(&existing).Error; err != nil {
+			return err
+		}
+		return changelog.RecordDelete(tx, by, subject(existing))
+	})
+}
+
+// lock returns the unit with id and keeps others from changing it until the end
+// of tx.
+func lock(tx *gorm.DB, id uuid.UUID) (m.Unit, error) {
+	var unit m.Unit
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Take(&unit, "id = ?", id).Error
+	return unit, err
 }

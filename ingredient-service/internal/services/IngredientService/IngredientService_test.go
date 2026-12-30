@@ -117,7 +117,7 @@ func (IngredientRepositoryMock) Create(ingredientInput models.Ingredient) (model
 	}
 }
 
-func (IngredientRepositoryMock) Update(ingredientInput models.Ingredient) (models.Ingredient, error) {
+func (IngredientRepositoryMock) Update(ingredientInput models.Ingredient, by uuid.UUID) (models.Ingredient, error) {
 	switch ingredientInput.Name {
 	case "update":
 		return ingredient, nil
@@ -130,7 +130,7 @@ func (IngredientRepositoryMock) Update(ingredientInput models.Ingredient) (model
 	}
 }
 
-func (IngredientRepositoryMock) Delete(ingredientInput models.Ingredient) error {
+func (IngredientRepositoryMock) Delete(ingredientInput models.Ingredient, by uuid.UUID) error {
 	switch ingredientInput.Name {
 	case "delete":
 		return nil
@@ -393,7 +393,7 @@ func TestIngredientUpdate_Ok(t *testing.T) {
 		ID:   ingredient.ID,
 		Name: "update",
 	}
-	result, err := s.Update(ingredientDTO)
+	result, err := s.Update(ingredientDTO, uuid.New())
 
 	assert.NoError(t, err)
 	assert.IsType(t, models.IngredientDTO{}, result)
@@ -407,7 +407,7 @@ func TestIngredientUpdate_NotFoundErr(t *testing.T) {
 		ID:   ingredient.ID,
 		Name: "notfound",
 	}
-	result, err := s.Update(ingredientDTO)
+	result, err := s.Update(ingredientDTO, uuid.New())
 
 	assert.Error(t, err)
 	assert.IsType(t, models.IngredientDTO{}, result)
@@ -421,7 +421,7 @@ func TestIngredientUpdate_Err(t *testing.T) {
 		ID:   ingredient.ID,
 		Name: "updateerror",
 	}
-	result, err := s.Update(ingredientDTO)
+	result, err := s.Update(ingredientDTO, uuid.New())
 
 	assert.Error(t, err)
 	assert.EqualError(t, err, "internal server error")
@@ -435,7 +435,7 @@ func TestIngredientDelete_Ok(t *testing.T) {
 		ID:   ingredient.ID,
 		Name: "delete",
 	}
-	err := s.Delete(ingredientDTO)
+	err := s.Delete(ingredientDTO, uuid.New())
 
 	assert.NoError(t, err)
 }
@@ -447,7 +447,7 @@ func TestIngredientDelete_NotFoundErr(t *testing.T) {
 		ID:   ingredient.ID,
 		Name: "notfound",
 	}
-	err := s.Delete(ingredientDTO)
+	err := s.Delete(ingredientDTO, uuid.New())
 
 	assert.Error(t, err)
 	assert.EqualError(t, err, "ingredient does not exist. nothing to delete")
@@ -460,7 +460,7 @@ func TestIngredientDelete_Err(t *testing.T) {
 		ID:   ingredient.ID,
 		Name: "deleteerror",
 	}
-	err := s.Delete(ingredientDTO)
+	err := s.Delete(ingredientDTO, uuid.New())
 
 	assert.Error(t, err)
 	assert.EqualError(t, err, "error")
@@ -497,13 +497,13 @@ func TestIngredientUpdate_Refused(t *testing.T) {
 		"zero density": {ID: ingredient.ID, Name: "update", DensityGPerMl: &zero},
 		"huge weight":  {ID: ingredient.ID, Name: "update", GramsPerPiece: &maxFactor},
 	} {
-		_, err := s.Update(dto)
+		_, err := s.Update(dto, uuid.New())
 
 		var invalidErr invalid.Error
 		assert.ErrorAs(t, err, &invalidErr, name)
 	}
 
-	_, err := s.Update(models.IngredientDTO{ID: ingredient.ID, Name: "find"})
+	_, err := s.Update(models.IngredientDTO{ID: ingredient.ID, Name: "find"}, uuid.New())
 	assert.EqualError(t, err, "duplicate")
 }
 
@@ -538,4 +538,32 @@ func TestIngredientCreate_ValidFactors(t *testing.T) {
 	_, _, err := s.Create(models.IngredientDTO{Name: "create", DensityGPerMl: &smallest, GramsPerPiece: &largest}, uuid.New(), false)
 
 	assert.NoError(t, err)
+}
+
+func (IngredientRepositoryMock) FindGaps(pagination models.PaginationRequest, query string) ([]models.IngredientGap, int64, error) {
+	if query == "error" {
+		return nil, 0, errors.New("error")
+	}
+	if query == "" {
+		return nil, 0, nil
+	}
+	return []models.IngredientGap{{Ingredient: ingredient, MissingInRecipes: 3}}, 1, nil
+}
+
+func TestIngredientFindGaps(t *testing.T) {
+	s := NewIngredientService(&IngredientRepositoryMock{}, usageStub{})
+	pagination := models.NormalizePagination(1, 25)
+
+	found, err := s.FindGaps(pagination, " flour ")
+	assert.NoError(t, err)
+	assert.Equal(t, int64(1), found.Pagination.Total)
+	assert.Equal(t, ingredient.ID, found.Data[0].ID)
+	assert.Equal(t, int64(3), *found.Data[0].MissingInRecipes)
+
+	none, err := s.FindGaps(pagination, "")
+	assert.NoError(t, err)
+	assert.Equal(t, []models.IngredientDTO{}, none.Data, "an empty JSON array instead of null")
+
+	_, err = s.FindGaps(pagination, "error")
+	assert.EqualError(t, err, "internal server error")
 }

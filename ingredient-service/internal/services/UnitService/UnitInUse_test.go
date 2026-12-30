@@ -40,7 +40,7 @@ func TestUnitDelete_InUse(t *testing.T) {
 			t.Parallel()
 			s := NewUnitService(&UnitRepositoryMock{}, tt.usage)
 
-			err := s.Delete(m.UnitDTO{ID: unit.ID, FullName: "delete"})
+			err := s.Delete(m.UnitDTO{ID: unit.ID, FullName: "delete"}, uuid.New())
 
 			if tt.wantErr == "" {
 				assert.NoError(t, err)

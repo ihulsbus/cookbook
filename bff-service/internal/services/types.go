@@ -20,6 +20,7 @@ const (
 	PartNames        Part = "ingredient_names"
 	PartOwners       Part = "owners"
 	PartFilter       Part = "filter"
+	PartUsers        Part = "users"
 )
 
 // Warning says which part of an otherwise usable answer is missing.

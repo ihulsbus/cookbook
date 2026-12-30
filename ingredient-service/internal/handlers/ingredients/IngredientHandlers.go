@@ -13,16 +13,16 @@ import (
 	"github.com/google/uuid"
 	hh "github.com/ihulsbus/cookbook/shared/http"
 	"github.com/ihulsbus/cookbook/shared/models"
-	"github.com/ihulsbus/cookbook/shared/oidc"
 )
 
 type IngredientService interface {
 	FindAll(pagination models.PaginationRequest, query string) (models.PaginatedResponse[models.IngredientDTO], error)
+	FindGaps(pagination models.PaginationRequest, query string) (models.PaginatedResponse[models.IngredientDTO], error)
 	FindByIDs(ids []uuid.UUID) ([]models.IngredientDTO, error)
 	FindSingle(ingredientDTO models.IngredientDTO) (models.IngredientDTO, error)
 	Create(ingredientDTO models.IngredientDTO, createdBy uuid.UUID, force bool) (models.IngredientDTO, []models.IngredientDTO, error)
-	Update(ingredientDTO models.IngredientDTO) (models.IngredientDTO, error)
-	Delete(ingredientDTO models.IngredientDTO) error
+	Update(ingredientDTO models.IngredientDTO, by uuid.UUID) (models.IngredientDTO, error)
+	Delete(ingredientDTO models.IngredientDTO, by uuid.UUID) error
 	Suggest(q string) ([]models.IngredientDTO, error)
 }
 
@@ -38,29 +38,11 @@ func NewIngredientHandlers(ingredients IngredientService, logger m.LoggerInterfa
 	}
 }
 
-// principalID extracts the authenticated caller's user ID, needed for
-// the ingredient's CreatedBy audit field. Every route reaching here has
-// already run RequireAuth.
-func (h IngredientHandlers) principalID(ctx *gin.Context) (uuid.UUID, bool) {
-	p, ok := oidc.PrincipalFromContext(ctx)
-	if !ok {
-		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "missing authenticated principal"})
-		return uuid.Nil, false
-	}
-
-	id, err := uuid.Parse(p.UserID)
-	if err != nil {
-		hh.LogWithRequestID(ctx.Request.Context(), h.logger).Errorf("principal sub %q is not a UUID: %s", p.UserID, err.Error())
-		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "invalid principal"})
-		return uuid.Nil, false
-	}
-
-	return id, true
-}
-
 // GetAll serves GET /ingredient: a page of the catalog, with ?q= only the
 // ingredients whose name contains it, or with ?ids=a,b,c exactly
-// those ingredients, unpaged. Unknown IDs are left out.
+// those ingredients, unpaged. Unknown IDs are left out. ?missing=true, for
+// admins only, narrows the page to ingredients without a density or weight that
+// recipes need.
 func (h IngredientHandlers) GetAll(ctx *gin.Context) {
 	ids, isBatch, err := hh.ParseIDList(ctx, "ids", hh.MaxBatchIDs)
 	if err != nil {
@@ -83,7 +65,16 @@ func (h IngredientHandlers) GetAll(ctx *gin.Context) {
 		return
 	}
 
-	ingredientDTO, err := h.ingredientService.FindAll(pagination, ctx.Query("q"))
+	find := h.ingredientService.FindAll
+	if missing, ok := ctx.GetQuery("missing"); ok {
+		if missing != "true" {
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": "missing must be true, or left out"})
+			return
+		}
+		find = h.ingredientService.FindGaps
+	}
+
+	ingredientDTO, err := find(pagination, ctx.Query("q"))
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -122,7 +113,7 @@ func (h IngredientHandlers) GetSingle(ctx *gin.Context) {
 // catalog clean. ?force=true skips the near-duplicate block; an exact
 // normalized duplicate always blocks regardless.
 func (h IngredientHandlers) Create(ctx *gin.Context) {
-	createdBy, ok := h.principalID(ctx)
+	createdBy, ok := respond.UserID(ctx, h.logger)
 	if !ok {
 		return
 	}
@@ -176,6 +167,11 @@ func (h IngredientHandlers) Suggest(ctx *gin.Context) {
 }
 
 func (h IngredientHandlers) Update(ctx *gin.Context) {
+	by, ok := respond.UserID(ctx, h.logger)
+	if !ok {
+		return
+	}
+
 	var ingredientDTO models.IngredientDTO
 	var err error
 
@@ -193,7 +189,7 @@ func (h IngredientHandlers) Update(ctx *gin.Context) {
 	// Deliberately overwritten so the URL param ID wins over any id in the body.
 	ingredientDTO.ID = id
 
-	ingredientDTO, err = h.ingredientService.Update(ingredientDTO)
+	ingredientDTO, err = h.ingredientService.Update(ingredientDTO, by)
 	if err != nil {
 		respond.UpdateError(ctx, err, "ingredient", "ingredient already exists")
 		return
@@ -203,6 +199,11 @@ func (h IngredientHandlers) Update(ctx *gin.Context) {
 }
 
 func (h IngredientHandlers) Delete(ctx *gin.Context) {
+	by, ok := respond.UserID(ctx, h.logger)
+	if !ok {
+		return
+	}
+
 	var ingredientDTO models.IngredientDTO
 	var err error
 
@@ -212,7 +213,7 @@ func (h IngredientHandlers) Delete(ctx *gin.Context) {
 		return
 	}
 
-	err = h.ingredientService.Delete(ingredientDTO)
+	err = h.ingredientService.Delete(ingredientDTO, by)
 	var inUse *inuse.Error
 	if errors.As(err, &inUse) {
 		ctx.JSON(http.StatusConflict, gin.H{"error": inUse.Error(), "recipe_count": inUse.RecipeCount})

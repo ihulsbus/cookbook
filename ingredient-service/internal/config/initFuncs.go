@@ -4,12 +4,13 @@ import (
 	"fmt"
 	"ingredient-service/internal/helpers"
 	ar "ingredient-service/internal/repositories/amounts"
+	ur "ingredient-service/internal/repositories/units"
 	"strings"
 	"time"
 
 	az "github.com/ihulsbus/cookbook/shared/authz"
+	"github.com/ihulsbus/cookbook/shared/changelog"
 	"github.com/ihulsbus/cookbook/shared/models"
-	"gorm.io/gorm/clause"
 
 	"github.com/gin-contrib/cors"
 	"github.com/ihulsbus/cookbook/shared/oidc"
@@ -99,6 +100,9 @@ func initDatabase() {
 	); err != nil {
 		Logger.Fatalf("Error while automigrating database: %s", err.Error())
 	}
+	if err := changelog.AutoMigrate(DatabaseClient); err != nil {
+		Logger.Fatalf("Error while automigrating the change log: %s", err.Error())
+	}
 	// recipe_access is kept current by Projector's RabbitMQ consumer, not
 	// by calling recipe-service at startup.
 	if err := az.AutoMigrate(DatabaseClient); err != nil {
@@ -169,16 +173,7 @@ func initIngredientDuplicatePrevention() {
 }
 
 func initUnits() {
-	if err := DatabaseClient.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Clauses(clause.OnConflict{
-			DoNothing: true,
-		}).Create(models.DefaultUnits).Error; err != nil {
-			return err
-		}
-
-		return nil
-
-	}); err != nil {
+	if err := ur.NewUnitRepository(DatabaseClient).CreateDefaults(models.DefaultUnits); err != nil {
 		Logger.Fatalf("Error while creating units: %v", err)
 	}
 }

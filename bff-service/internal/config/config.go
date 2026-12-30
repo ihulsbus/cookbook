@@ -38,6 +38,7 @@ var (
 	OIDCModule *oidc.Module
 
 	RecipeHandlers *handlers.RecipeHandlers
+	AdminHandlers  *handlers.AdminHandlers
 	HealthHandler  *healthh.Handlers
 )
 
@@ -103,6 +104,16 @@ func init() {
 			Instructions: instructions,
 			Metadata:     metadata,
 			Logger:       Logger,
+		},
+		Logger,
+	)
+	AdminHandlers = handlers.NewAdminHandlers(
+		&services.AdminService{
+			IngredientLog: ingredients,
+			MetadataLog:   metadata,
+			Gaps:          ingredients,
+			Users:         users,
+			Logger:        Logger,
 		},
 		Logger,
 	)
