@@ -99,7 +99,8 @@ func httpServer(ctx context.Context) {
 			}
 
 			createTag := tag.Group("")
-			createTag.Use(c.OIDCModule.RequireRole("cookbook-admin"))
+			// Not just admins: duplicate prevention keeps the tags clean.
+			createTag.Use(c.OIDCModule.RequireAuth())
 			{
 				createTag.POST("", c.TagHandlers.Create)
 			}

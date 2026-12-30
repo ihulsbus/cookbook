@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"recipe-service/internal/helpers"
+	s "recipe-service/internal/services"
 	"strings"
 	"time"
 
@@ -75,6 +76,14 @@ func initConfig() {
 	if Configuration.Trash.RetentionDays <= 0 {
 		Logger.Warn("trash.retentionDays is empty. Defaulting to 30")
 		Configuration.Trash.RetentionDays = 30
+	}
+
+	if Configuration.BookLink.URLTemplate == "" {
+		Logger.Warnf("bookLink.urlTemplate is empty. Defaulting to %s", s.DefaultBookURLTemplate)
+		Configuration.BookLink.URLTemplate = s.DefaultBookURLTemplate
+	}
+	if err := s.CheckBookURLTemplate(Configuration.BookLink.URLTemplate); err != nil {
+		log.Fatalf("bookLink.urlTemplate is invalid: %v", err)
 	}
 
 	Logger.Info("config file loaded")

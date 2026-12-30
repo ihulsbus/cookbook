@@ -100,6 +100,12 @@ func startEnvironment(ctx context.Context) (*environment, error) {
 	if err = createOldAmounts(ctx, postgresAddr); err != nil {
 		return e, fmt.Errorf("create old amounts table: %w", err)
 	}
+	if err = createOldTags(ctx, postgresAddr); err != nil {
+		return e, fmt.Errorf("create old tags table: %w", err)
+	}
+	if err = createOldRecipe(ctx, postgresAddr); err != nil {
+		return e, fmt.Errorf("create old recipes table: %w", err)
+	}
 
 	stack := stackConfig{issuerURL: e.issuer.url(), postgresAddr: postgresAddr, rabbitAddr: rabbitAddr}
 	if stack.recipeInternalPort, err = freePort(); err != nil {
@@ -227,6 +233,83 @@ func createOldAmounts(ctx context.Context, postgresAddr string) error {
 		return err
 	}
 	_, err = db.Exec(ctx, `INSERT INTO amounts VALUES ($1, $2, 1.5, NULL, 'ripe', 3, true)`, oldAmount.recipeID.String(), oldAmount.ingredientID.String())
+	return err
+}
+
+// oldTags are stored before metadata-service starts for the first time, in
+// tables from before duplicate tags were refused.
+var oldTags = struct {
+	oldest, duplicate, deleted, unrelated, deletedAlone uuid.UUID
+	// The recipes are named after the tags they had.
+	recipeOldest, recipeDuplicate, recipeBoth, recipeDeleted uuid.UUID
+}{
+	uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(),
+	uuid.New(), uuid.New(), uuid.New(), uuid.New(),
+}
+
+func createOldTags(ctx context.Context, postgresAddr string) error {
+	db, err := connectDatabase(ctx, postgresAddr, "metadata")
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	if _, err = db.Exec(ctx, `
+		CREATE TABLE tags (
+			id uuid DEFAULT uuidv7() PRIMARY KEY, name varchar(100) NOT NULL,
+			created_at timestamptz, updated_at timestamptz, deleted_at timestamptz,
+			CONSTRAINT uni_tags_name UNIQUE (name)
+		);
+		CREATE INDEX idx_tags_deleted_at ON tags (deleted_at);
+		CREATE TABLE recipe_metadata (
+			recipe_id text PRIMARY KEY, cuisine_type_id uuid, difficulty_level_id uuid,
+			preparation_time bigint, serving_count bigint
+		);
+		CREATE TABLE recipe_tags (
+			recipe_metadata_recipe_id text, tag_id uuid,
+			PRIMARY KEY (recipe_metadata_recipe_id, tag_id),
+			CONSTRAINT fk_recipe_tags_tag FOREIGN KEY (tag_id) REFERENCES tags (id) ON DELETE CASCADE,
+			CONSTRAINT fk_recipe_tags_recipe_metadata FOREIGN KEY (recipe_metadata_recipe_id) REFERENCES recipe_metadata (recipe_id) ON DELETE CASCADE
+		)`); err != nil {
+		return err
+	}
+
+	old := oldTags
+	if _, err = db.Exec(ctx, `INSERT INTO tags (id, name, created_at, deleted_at) VALUES
+		($1, 'Vegan', '2025-02-01', NULL), ($2, ' vegán', '2025-03-01', NULL), ($3, 'VEGAN', '2025-01-01', '2025-01-02'),
+		($4, 'Quick', '2025-01-01', NULL), ($5, 'Retired', '2025-01-01', '2025-01-02')`,
+		old.oldest, old.duplicate, old.deleted, old.unrelated, old.deletedAlone); err != nil {
+		return err
+	}
+	if _, err = db.Exec(ctx, `INSERT INTO recipe_metadata (recipe_id) VALUES ($1), ($2), ($3), ($4)`,
+		old.recipeOldest.String(), old.recipeDuplicate.String(), old.recipeBoth.String(), old.recipeDeleted.String()); err != nil {
+		return err
+	}
+	_, err = db.Exec(ctx, `INSERT INTO recipe_tags VALUES ($1, $5), ($2, $6), ($3, $5), ($3, $6), ($4, $7), ($4, $8)`,
+		old.recipeOldest.String(), old.recipeDuplicate.String(), old.recipeBoth.String(), old.recipeDeleted.String(),
+		old.oldest, old.duplicate, old.deleted, old.unrelated)
+	return err
+}
+
+// oldRecipe is stored before recipe-service starts for the first time, in a
+// table from before recipes had a source.
+var oldRecipe = struct{ id, ownerID uuid.UUID }{uuid.New(), uuid.New()}
+
+func createOldRecipe(ctx context.Context, postgresAddr string) error {
+	db, err := connectDatabase(ctx, postgresAddr, "recipe")
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	if _, err = db.Exec(ctx, `
+		CREATE TABLE recipes (
+			id uuid DEFAULT uuidv7() PRIMARY KEY, created_at timestamptz, updated_at timestamptz, deleted_at timestamptz,
+			name text NOT NULL, description varchar(65535) NOT NULL, serving_count bigint DEFAULT 0,
+			owner_id uuid NOT NULL, visibility varchar(10) NOT NULL DEFAULT 'private'
+		)`); err != nil {
+		return err
+	}
+	_, err = db.Exec(ctx, `INSERT INTO recipes (id, name, description, serving_count, owner_id, visibility, created_at)
+		VALUES ($1, 'old pie', 'from before sources', 4, $2, 'public', now())`, oldRecipe.id, oldRecipe.ownerID)
 	return err
 }
 

@@ -128,6 +128,7 @@ func (s *ReadService) Recipe(ctx context.Context, id uuid.UUID) (FullRecipe, err
 		Visibility:   recipe.Visibility,
 		CreatedAt:    recipe.CreatedAt,
 		UpdatedAt:    recipe.UpdatedAt,
+		Source:       recipe.Source,
 		Ingredients:  lines,
 		Instructions: steps,
 		Images:       append([]m.ImageDataDTO{}, images...),

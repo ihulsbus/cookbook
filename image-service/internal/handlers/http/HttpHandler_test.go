@@ -30,10 +30,12 @@ var (
 	imgDataDTO m.ImageDataDTO
 	imgFileDTO m.ImageFileDTO
 
-	// findTrigger controls imgServiceMock.Find's dispatch independently of
-	// imgDataDTO.EntityType. Defaults to "ok" so the resolve step succeeds
-	// unless a test overrides it.
+	// findTrigger controls the answer of imgServiceMock.Find. Defaults to "ok"
+	// so the resolve step succeeds unless a test overrides it.
 	findTrigger = "ok"
+
+	// serviceTrigger controls the answer of the mock's other methods.
+	serviceTrigger string
 
 	testPrincipalID = uuid.New().String()
 )
@@ -93,14 +95,14 @@ func (a *mockAuthorizer) FilterReadable(_ context.Context, _ *oidc.Principal, re
 }
 
 func (s *imgServiceMock) FindByEntities(entityType string, entityIDs []uuid.UUID) ([]m.ImageDataDTO, error) {
-	if entityType == "broken" {
+	if serviceTrigger == "broken" {
 		return nil, errors.New("error")
 	}
 	return []m.ImageDataDTO{{EntityType: entityType, EntityID: entityIDs[0], URL: "https://example.com/signed"}}, nil
 }
 
 func (s *imgServiceMock) FindAll(pagination m.PaginationRequest) (m.PaginatedResponse[m.ImageDataDTO], error) {
-	switch imgDataDTO.EntityType {
+	switch serviceTrigger {
 	case "findall":
 		return m.PaginatedResponse[m.ImageDataDTO]{
 			Data:       imgs,
@@ -123,7 +125,7 @@ func (s *imgServiceMock) Find(imDTO m.ImageDataDTO) (m.ImageDataDTO, error) {
 }
 
 func (s *imgServiceMock) Create(imDTO m.ImageFileDTO) (m.ImageDataDTO, error) {
-	switch imgDataDTO.EntityType {
+	switch serviceTrigger {
 	case "create":
 		return imgDataDTO, nil
 	default:
@@ -132,7 +134,7 @@ func (s *imgServiceMock) Create(imDTO m.ImageFileDTO) (m.ImageDataDTO, error) {
 }
 
 func (s *imgServiceMock) Update(imgDTO m.ImageFileDTO) (m.ImageDataDTO, error) {
-	switch imgDataDTO.EntityType {
+	switch serviceTrigger {
 	case "update":
 		return imgDataDTO, nil
 	default:
@@ -141,7 +143,7 @@ func (s *imgServiceMock) Update(imgDTO m.ImageFileDTO) (m.ImageDataDTO, error) {
 }
 
 func (s *imgServiceMock) Delete(imDTO m.ImageDataDTO) error {
-	switch imgDataDTO.EntityType {
+	switch serviceTrigger {
 	case "delete":
 		return nil
 	default:
@@ -162,7 +164,7 @@ func TestImageGetAll_OK(t *testing.T) {
 	imgs = append(imgs, imgDataDTO)
 	h := NewHttpHandler(&imgServiceMock{}, newAllowAllAuthorizer(), &LoggerInterfaceMock{})
 
-	imgDataDTO.EntityType = "findall"
+	serviceTrigger = "findall"
 
 	req := httptest.NewRequest("GET", "http://example.com/api/v2/img", nil)
 	w := httptest.NewRecorder()
@@ -186,7 +188,7 @@ func TestImageGetAll_Err(t *testing.T) {
 	imgs = append(imgs, imgDataDTO)
 	h := NewHttpHandler(&imgServiceMock{}, newAllowAllAuthorizer(), &LoggerInterfaceMock{})
 
-	imgDataDTO.EntityType = "error"
+	serviceTrigger = "error"
 
 	req := httptest.NewRequest("GET", "http://example.com/api/v2/img", nil)
 	w := httptest.NewRecorder()
@@ -250,26 +252,69 @@ func TestImageGet_NotOwner_Denied(t *testing.T) {
 	assert.Equal(t, `{"error":"no images found"}`, string(body))
 }
 
-func TestImageGet_NonRecipeEntity_NoAuthzNeeded(t *testing.T) {
+// An image stored under another type, from before types were restricted, is out
+// of reach for everyone.
+func TestImageByID_OtherTypeIsNotFound(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	// Authorizer would deny, but EntityType isn't "recipe" so it's never consulted.
-	h := NewHttpHandler(&imgServiceMock{}, &mockAuthorizer{allow: false}, &LoggerInterfaceMock{})
+	findTrigger, serviceTrigger = "ok", "delete"
+	imgDataDTO.EntityType = "foo"
+	t.Cleanup(func() { imgDataDTO.EntityType = "recipe" })
 
-	findTrigger = "ok"
-	imgDataDTO.EntityType = "ingredient"
+	h := NewHttpHandler(&imgServiceMock{}, newAllowAllAuthorizer(), &LoggerInterfaceMock{})
+	for name, handle := range map[string]gin.HandlerFunc{"find": h.Find, "update": h.Update, "delete": h.Delete} {
+		t.Run(name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			c := authedContext(w, httptest.NewRequest(http.MethodGet, "/", nil))
+			c.Params = gin.Params{{Key: "id", Value: imgDataDTO.ID.String()}}
 
-	req := httptest.NewRequest("GET", "http://example.com/api/v2/img", nil)
-	w := httptest.NewRecorder()
-	c := authedContext(w, req)
-	c.Params = gin.Params{
-		gin.Param{Key: "id", Value: imgDataDTO.ID.String()},
+			handle(c)
+
+			assert.Equal(t, http.StatusNotFound, w.Code)
+			assert.JSONEq(t, `{"error":"no images found"}`, w.Body.String())
+		})
 	}
+}
 
-	h.Find(c)
+// createSpy fails the test when an image would be stored.
+type createSpy struct {
+	imgServiceMock
+	t *testing.T
+}
 
-	resp := w.Result()
+func (s *createSpy) Create(m.ImageFileDTO) (m.ImageDataDTO, error) {
+	s.t.Error("the image was stored")
+	return m.ImageDataDTO{}, nil
+}
 
-	assert.Equal(t, http.StatusOK, resp.StatusCode)
+func TestImageCreate_OtherTypeIsRefused(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, entityType := range []string{"foo", "ingredient", "recipes"} {
+		t.Run(entityType, func(t *testing.T) {
+			h := NewHttpHandler(&createSpy{t: t}, newAllowAllAuthorizer(), &LoggerInterfaceMock{})
+			w := httptest.NewRecorder()
+			c := authedContext(w, httptest.NewRequest(http.MethodPost, "/", nil))
+			c.Params = gin.Params{{Key: "entityType", Value: entityType}, {Key: "entityID", Value: uuid.NewString()}}
+
+			h.Create(c)
+
+			assert.Equal(t, http.StatusBadRequest, w.Code)
+			assert.JSONEq(t, `{"error":"entityType must be one of: recipe"}`, w.Body.String())
+		})
+	}
+}
+
+func TestImageSearch_OtherTypeIsRefused(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, query := range []string{"entityType=foo&", "entityType=&", ""} {
+		t.Run(query, func(t *testing.T) {
+			h := NewHttpHandler(&imgServiceMock{}, newAllowAllAuthorizer(), &LoggerInterfaceMock{})
+			w := httptest.NewRecorder()
+
+			h.SearchByRecipe(authedContext(w, httptest.NewRequest(http.MethodGet, "/?"+query+"id="+uuid.NewString(), nil)))
+
+			assert.Equal(t, http.StatusBadRequest, w.Code)
+		})
+	}
 }
 
 func TestImageGet_NoID(t *testing.T) {
@@ -339,7 +384,7 @@ func TestImageCreate_JpegOK(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := NewHttpHandler(&imgServiceMock{}, newAllowAllAuthorizer(), &LoggerInterfaceMock{})
 
-	imgDataDTO.EntityType = "create"
+	serviceTrigger = "create"
 
 	img := image.NewRGBA(image.Rect(0, 0, 400, 400))
 	var buf bytes.Buffer
@@ -381,7 +426,7 @@ func TestImageCreate_PngOK(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := NewHttpHandler(&imgServiceMock{}, newAllowAllAuthorizer(), &LoggerInterfaceMock{})
 
-	imgDataDTO.EntityType = "create"
+	serviceTrigger = "create"
 
 	img := image.NewRGBA(image.Rect(0, 0, 400, 400))
 	var buf bytes.Buffer
@@ -467,7 +512,7 @@ func TestImageCreate_EntityIDErr(t *testing.T) {
 	w := httptest.NewRecorder()
 	c := authedContext(w, req)
 
-	imgDataDTO.EntityType = "create"
+	serviceTrigger = "create"
 	h.Create(c)
 
 	resp := w.Result()
@@ -505,7 +550,7 @@ func TestImageCreate_EntityTypeErr(t *testing.T) {
 		gin.Param{Key: "entityID", Value: imgDataDTO.ID.String()},
 	}
 
-	imgDataDTO.EntityType = "create"
+	serviceTrigger = "create"
 	h.Create(c)
 
 	resp := w.Result()
@@ -544,7 +589,7 @@ func TestImageCreate_NoFileErr(t *testing.T) {
 		gin.Param{Key: "entityType", Value: imgDataDTO.EntityType},
 	}
 
-	imgDataDTO.EntityType = "create"
+	serviceTrigger = "create"
 	h.Create(c)
 
 	resp := w.Result()
@@ -583,7 +628,7 @@ func TestImageCreate_ImageFileTooLargeErr(t *testing.T) {
 		gin.Param{Key: "entityType", Value: imgDataDTO.EntityType},
 	}
 
-	imgDataDTO.EntityType = "create"
+	serviceTrigger = "create"
 	h.Create(c)
 
 	resp := w.Result()
@@ -622,7 +667,7 @@ func TestImageCreate_InvalidFormatErr(t *testing.T) {
 		gin.Param{Key: "entityType", Value: imgDataDTO.EntityType},
 	}
 
-	imgDataDTO.EntityType = "create"
+	serviceTrigger = "create"
 	h.Create(c)
 
 	resp := w.Result()
@@ -661,7 +706,7 @@ func TestImageCreate_DecodeErr(t *testing.T) {
 		gin.Param{Key: "entityType", Value: imgDataDTO.EntityType},
 	}
 
-	imgDataDTO.EntityType = "create"
+	serviceTrigger = "create"
 	h.Create(c)
 
 	resp := w.Result()
@@ -700,7 +745,7 @@ func TestImageCreate_ImageTooSmallErr(t *testing.T) {
 		gin.Param{Key: "entityType", Value: imgDataDTO.EntityType},
 	}
 
-	imgDataDTO.EntityType = "create"
+	serviceTrigger = "create"
 	h.Create(c)
 
 	resp := w.Result()
@@ -739,7 +784,7 @@ func TestImageCreate_ImageTooBigErr(t *testing.T) {
 		gin.Param{Key: "entityType", Value: imgDataDTO.EntityType},
 	}
 
-	imgDataDTO.EntityType = "create"
+	serviceTrigger = "create"
 	h.Create(c)
 
 	resp := w.Result()
@@ -778,7 +823,7 @@ func TestImageCreate_ImageCreateErr(t *testing.T) {
 		gin.Param{Key: "entityType", Value: imgDataDTO.EntityType},
 	}
 
-	imgDataDTO.EntityType = "error"
+	serviceTrigger = "error"
 	h.Create(c)
 
 	resp := w.Result()
@@ -818,7 +863,7 @@ func TestImageUpdate_OK(t *testing.T) {
 		gin.Param{Key: "id", Value: imgDataDTO.ID.String()},
 	}
 
-	imgDataDTO.EntityType = "update"
+	serviceTrigger = "update"
 	h.Update(c)
 
 	resp := w.Result()
@@ -857,7 +902,7 @@ func TestImageUpdate_IDRequiredErr(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := NewHttpHandler(&imgServiceMock{}, newAllowAllAuthorizer(), &LoggerInterfaceMock{})
 
-	imgDataDTO.EntityType = "update"
+	serviceTrigger = "update"
 	reqBody, _ := json.Marshal(imgDataDTO)
 
 	req := httptest.NewRequest("GET", "http://example.com/api/v2/img", bytes.NewReader(reqBody))
@@ -925,7 +970,7 @@ func TestImageUpdate_UpdateErr(t *testing.T) {
 		gin.Param{Key: "id", Value: imgDataDTO.ID.String()},
 	}
 
-	imgDataDTO.EntityType = "fail"
+	serviceTrigger = "fail"
 	h.Update(c)
 
 	resp := w.Result()
@@ -940,7 +985,7 @@ func TestImageDelete_OK(t *testing.T) {
 	h := NewHttpHandler(&imgServiceMock{}, newAllowAllAuthorizer(), &LoggerInterfaceMock{})
 
 	findTrigger = "ok"
-	imgDataDTO.EntityType = "delete"
+	serviceTrigger = "delete"
 
 	req := httptest.NewRequest("GET", "http://example.com/api/v2/img", nil)
 	w := httptest.NewRecorder()
@@ -983,7 +1028,7 @@ func TestImageDelete_IDRequiredErr(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := NewHttpHandler(&imgServiceMock{}, newAllowAllAuthorizer(), &LoggerInterfaceMock{})
 
-	imgDataDTO.EntityType = "delete"
+	serviceTrigger = "delete"
 
 	req := httptest.NewRequest("GET", "http://example.com/api/v2/img", nil)
 	w := httptest.NewRecorder()
@@ -1025,7 +1070,7 @@ func TestImageDelete_DeleteErr(t *testing.T) {
 	h := NewHttpHandler(&imgServiceMock{}, newAllowAllAuthorizer(), &LoggerInterfaceMock{})
 
 	findTrigger = "ok"
-	imgDataDTO.EntityType = "error"
+	serviceTrigger = "error"
 
 	req := httptest.NewRequest("GET", "http://example.com/api/v2/img", nil)
 	w := httptest.NewRecorder()
@@ -1054,19 +1099,21 @@ func TestImageFindAll_Batch(t *testing.T) {
 		anonymous  bool
 		wantStatus int
 		wantBody   string
+		trigger    string
 	}{
 		{name: "defaults to recipes", query: "entityIDs=" + id, authorizer: newAllowAllAuthorizer(), wantStatus: http.StatusOK, wantBody: `"entity_type":"recipe"`},
 		{name: "unreadable recipe is left out", query: "entityIDs=" + id, authorizer: &mockAuthorizer{}, wantStatus: http.StatusOK, wantBody: `"data":[]`},
 		{name: "spelling cannot skip the access check", query: "entityType=Recipe&entityIDs=" + id, authorizer: &mockAuthorizer{}, wantStatus: http.StatusOK, wantBody: `"data":[]`},
-		{name: "catalog images need no access check", query: "entityType=ingredient&entityIDs=" + id, authorizer: &mockAuthorizer{}, wantStatus: http.StatusOK, wantBody: id},
+		{name: "other type", query: "entityType=ingredient&entityIDs=" + id, authorizer: newAllowAllAuthorizer(), wantStatus: http.StatusBadRequest, wantBody: "entityType must be one of: recipe"},
 		{name: "invalid ID", query: "entityIDs=nope", authorizer: newAllowAllAuthorizer(), wantStatus: http.StatusBadRequest, wantBody: "invalid ID"},
 		{name: "no principal", query: "entityIDs=" + id, authorizer: newAllowAllAuthorizer(), anonymous: true, wantStatus: http.StatusUnauthorized, wantBody: "missing authenticated principal"},
 		{name: "access check fails", query: "entityIDs=" + id, authorizer: &mockAuthorizer{err: errors.New("boom")}, wantStatus: http.StatusInternalServerError, wantBody: "authorization check failed"},
-		{name: "lookup fails", query: "entityType=broken&entityIDs=" + id, authorizer: newAllowAllAuthorizer(), wantStatus: http.StatusInternalServerError, wantBody: "error"},
+		{name: "lookup fails", query: "entityIDs=" + id, trigger: "broken", authorizer: newAllowAllAuthorizer(), wantStatus: http.StatusInternalServerError, wantBody: "error"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			serviceTrigger = tt.trigger
 			h := NewHttpHandler(&imgServiceMock{}, tt.authorizer, &LoggerInterfaceMock{})
 			w := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodGet, "/?"+tt.query, nil)

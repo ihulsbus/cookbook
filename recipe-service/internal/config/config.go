@@ -82,6 +82,7 @@ func init() {
 
 	RecipeService = s.NewRecipeService(DatabaseRepository, Logger,
 		s.WithTrashRetention(time.Duration(Configuration.Trash.RetentionDays)*24*time.Hour),
+		s.WithBookURLTemplate(Configuration.BookLink.URLTemplate),
 	)
 
 	// The purger reads the retention from RecipeService, so restore and

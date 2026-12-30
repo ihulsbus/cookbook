@@ -58,14 +58,16 @@ type InstructionStep struct {
 
 // FullRecipe is everything needed to show one recipe.
 type FullRecipe struct {
-	ID           uuid.UUID            `json:"id"`
-	Name         string               `json:"name"`
-	Description  string               `json:"description"`
-	ServingCount int                  `json:"serving_count"`
-	OwnerID      uuid.UUID            `json:"owner_id"`
-	Visibility   m.Visibility         `json:"visibility"`
-	CreatedAt    time.Time            `json:"created_at"`
-	UpdatedAt    time.Time            `json:"updated_at"`
+	ID           uuid.UUID    `json:"id"`
+	Name         string       `json:"name"`
+	Description  string       `json:"description"`
+	ServingCount int          `json:"serving_count"`
+	OwnerID      uuid.UUID    `json:"owner_id"`
+	Visibility   m.Visibility `json:"visibility"`
+	CreatedAt    time.Time    `json:"created_at"`
+	UpdatedAt    time.Time    `json:"updated_at"`
+	// Source is null for a recipe without one.
+	Source       m.OptionalSource     `json:"source"`
 	Ingredients  []IngredientLine     `json:"ingredients"`
 	Instructions []InstructionStep    `json:"instructions"`
 	Metadata     *m.RecipeMetadataDTO `json:"metadata"`
@@ -108,10 +110,13 @@ type CardPage struct {
 // RecipeInput is a whole recipe as the client submits it. On an update, a
 // part that is absent (null) is left alone and an empty list clears it.
 type RecipeInput struct {
-	Name         string               `json:"name"`
-	Description  string               `json:"description"`
-	ServingCount int                  `json:"serving_count"`
-	Visibility   m.Visibility         `json:"visibility"`
+	Name         string       `json:"name"`
+	Description  string       `json:"description"`
+	ServingCount int          `json:"serving_count"`
+	Visibility   m.Visibility `json:"visibility"`
+	// Source is checked by recipe-service. Unlike the other parts, null
+	// removes it.
+	Source       m.OptionalSource     `json:"source,omitzero"`
 	Ingredients  []IngredientLine     `json:"ingredients"`
 	Instructions []InstructionStep    `json:"instructions"`
 	Metadata     *m.RecipeMetadataDTO `json:"metadata"`

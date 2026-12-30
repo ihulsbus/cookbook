@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -267,4 +268,31 @@ func TestValidation(t *testing.T) {
 
 	_, err := saveBackend(nil).saver().Update(context.Background(), uuid.New(), RecipeInput{ServingCount: -1})
 	assert.Error(t, err)
+}
+
+// The BFF must keep "not in the request" and "remove it" apart, since only
+// recipe-service knows the stored source.
+func TestRecipeDTO_PassesSourceOn(t *testing.T) {
+	t.Parallel()
+
+	for body, want := range map[string]string{
+		`{}`:              "",
+		`{"source":null}`: `"source":null`,
+		`{"source":{"type":"website","url":"https://a.nl"}}`: `"source":{"type":"website","url":"https://a.nl"}`,
+	} {
+		t.Run(body, func(t *testing.T) {
+			t.Parallel()
+			var input RecipeInput
+			require.NoError(t, json.Unmarshal([]byte(body), &input))
+
+			sent, err := json.Marshal(recipeDTO(input))
+
+			require.NoError(t, err)
+			if want == "" {
+				assert.NotContains(t, string(sent), "source")
+				return
+			}
+			assert.Contains(t, string(sent), want)
+		})
+	}
 }

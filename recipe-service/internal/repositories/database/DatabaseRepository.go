@@ -158,10 +158,16 @@ func (r DatabaseRepository) Create(recipe m.Recipe, outbox rmq.OutboxEvent) (m.R
 // same transaction, passing it shares read inside that same transaction
 // so the event's access state is never stale relative to a concurrent
 // share change.
+//
+// The columns are named because Updates skips empty values otherwise, and a
+// source that is removed or loses a field has to be emptied.
 func (r DatabaseRepository) Update(recipe m.Recipe, buildOutbox func(shares []m.RecipeShare) (rmq.OutboxEvent, error)) (m.Recipe, error) {
 
 	if err := r.db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Updates(&recipe).Error; err != nil {
+		if err := tx.Select(
+			"name", "description", "serving_count", "owner_id", "visibility",
+			"source_type", "source_title", "source_author", "source_url", "source_isbn", "source_issue", "source_page",
+		).Updates(&recipe).Error; err != nil {
 			return err
 		}
 

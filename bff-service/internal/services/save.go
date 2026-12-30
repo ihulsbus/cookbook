@@ -298,6 +298,7 @@ func recipeDTO(input RecipeInput) m.RecipeDTO {
 		Description:  input.Description,
 		ServingCount: input.ServingCount,
 		Visibility:   input.Visibility,
+		Source:       input.Source,
 	}
 }
 

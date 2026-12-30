@@ -39,6 +39,10 @@ database:
   sslMode: disable
   timezone: Europe/Amsterdam
 
+# Where a recipe's book is linked to; {isbn} becomes its ISBN-13.
+bookLink:
+  urlTemplate: "https://libris.nl/zoek?q={isbn}"
+
 rabbitmq:
   host: rabbitmq:5672
   username: admin
