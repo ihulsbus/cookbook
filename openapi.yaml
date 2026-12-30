@@ -2684,7 +2684,9 @@ paths:
         not an admin gate: an exact normalized-name match (case,
         accents and whitespace insensitive) always returns 409, and a
         near-duplicate (similarity > 0.6) returns 409 with candidates
-        unless ?force=true.
+        unless ?force=true. A density_g_per_ml or grams_per_piece must be
+        above 0 and below 1000000 after rounding to 4 decimals, or the
+        answer is 400.
       requestBody:
         description: 'Creates an ingredient. ID field must be omitted. If presented, field will be ignored'
         content:
@@ -2809,7 +2811,8 @@ paths:
         id: atushs1890z8s
       description: >-
         Update an ingredient. A density_g_per_ml or grams_per_piece that is
-        left out is cleared.
+        left out is cleared. The others must be above 0 and below 1000000
+        after rounding to 4 decimals, or the answer is 400.
       requestBody:
         description: 'Updates an ingredient. ID field must be omitted. If presented, field will be ignored'
         content:

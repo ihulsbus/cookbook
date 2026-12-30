@@ -4,6 +4,7 @@ import (
 	"errors"
 	"ingredient-service/internal/handlers/respond"
 	"ingredient-service/internal/services/inuse"
+	"ingredient-service/internal/services/invalid"
 	"net/http"
 
 	m "github.com/ihulsbus/cookbook/shared/models"
@@ -135,6 +136,11 @@ func (h IngredientHandlers) Create(ctx *gin.Context) {
 	force := ctx.Query("force") == "true"
 
 	created, candidates, err := h.ingredientService.Create(ingredientDTO, createdBy, force)
+	var invalidErr invalid.Error
+	if errors.As(err, &invalidErr) {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": invalidErr.Error()})
+		return
+	}
 	if err != nil {
 		switch err.Error() {
 		case "name is empty", "existing id on new element is not allowed":

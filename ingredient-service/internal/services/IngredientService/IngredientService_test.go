@@ -506,3 +506,36 @@ func TestIngredientUpdate_Refused(t *testing.T) {
 	_, err := s.Update(models.IngredientDTO{ID: ingredient.ID, Name: "find"})
 	assert.EqualError(t, err, "duplicate")
 }
+
+func TestIngredientCreate_InvalidFactor(t *testing.T) {
+	t.Parallel()
+	s := NewIngredientService(&IngredientRepositoryMock{}, usageStub{})
+
+	// The last two only become 0 and 1000000 once the database rounds them.
+	for _, value := range []string{"0", "-1", "1000000", "0.00001", "999999.99999"} {
+		factor := decimal.RequireFromString(value)
+		for field, dto := range map[string]models.IngredientDTO{
+			"density": {Name: "create", DensityGPerMl: &factor},
+			"weight":  {Name: "create", GramsPerPiece: &factor},
+		} {
+			for _, force := range []bool{false, true} {
+				_, candidates, err := s.Create(dto, uuid.New(), force)
+
+				var invalidErr invalid.Error
+				assert.ErrorAs(t, err, &invalidErr, "%s %s, force %t", field, value, force)
+				assert.EqualError(t, err, "density and grams per piece must be above 0 and below 1000000")
+				assert.Empty(t, candidates)
+			}
+		}
+	}
+}
+
+func TestIngredientCreate_ValidFactors(t *testing.T) {
+	t.Parallel()
+	s := NewIngredientService(&IngredientRepositoryMock{}, usageStub{})
+	smallest, largest := decimal.RequireFromString("0.0001"), decimal.RequireFromString("999999.9999")
+
+	_, _, err := s.Create(models.IngredientDTO{Name: "create", DensityGPerMl: &smallest, GramsPerPiece: &largest}, uuid.New(), false)
+
+	assert.NoError(t, err)
+}

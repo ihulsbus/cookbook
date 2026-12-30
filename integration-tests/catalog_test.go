@@ -80,6 +80,25 @@ func TestCatalogAdministration(t *testing.T) {
 	createIngredient(t, admin, name)
 }
 
+// TestIngredientCreateFactors checks the limits against the real columns.
+func TestIngredientCreateFactors(t *testing.T) {
+	caller := env.issuer.newUser(t)
+	create := func(value string) response {
+		factor := decimal.RequireFromString(value)
+		body := m.IngredientDTO{Name: "Cream " + uuid.NewString(), DensityGPerMl: &factor, GramsPerPiece: &factor}
+		return send(t, caller, http.MethodPost, env.ingredient, ingredientPath+"?force=true", body)
+	}
+
+	for _, value := range []string{"0", "-1", "1000000", "0.00001", "999999.99999"} {
+		assert.Equal(t, http.StatusBadRequest, create(value).status, value)
+	}
+	for _, value := range []string{"0.0001", "1.01", "999999.9999"} {
+		stored := decode[m.IngredientDTO](t, create(value), http.StatusCreated)
+		require.NotNil(t, stored.DensityGPerMl)
+		assert.Equal(t, value, stored.DensityGPerMl.String())
+	}
+}
+
 func TestUnitAdministration(t *testing.T) {
 	admin := env.issuer.newUser(t, "cookbook-admin")
 	units := decode[m.PaginatedResponse[m.UnitDTO]](t, send(t, admin, http.MethodGet, env.ingredient, "/api/v2/unit", nil), http.StatusOK).Data
