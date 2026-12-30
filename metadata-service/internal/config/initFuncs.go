@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"metadata-service/internal/helpers"
+	tr "metadata-service/internal/repositories/tag"
 	"strings"
 	"time"
 
@@ -96,6 +97,9 @@ func initDatabase() {
 		&models.RecipeMetadata{},
 	); err != nil {
 		Logger.Fatalf("Error while automigrating database: %s", err.Error())
+	}
+	if err := tr.PreventDuplicates(DatabaseClient); err != nil {
+		Logger.Fatalf("Error while preventing duplicate tags: %s", err.Error())
 	}
 	// recipe_access projection is kept current by Projector's RabbitMQ
 	// consumer, not by calling recipe-service at startup.

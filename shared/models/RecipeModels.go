@@ -77,6 +77,9 @@ type Recipe struct {
 	// only), shared (plus explicit shares - see shared/authz), or public
 	// (any authenticated user).
 	Visibility Visibility `gorm:"type:varchar(10);not null;default:'private';index" json:"visibility" example:"private"`
+	// Source is where the recipe comes from. Rows from before it existed hold
+	// NULL, which reads as no source.
+	Source RecipeSource `gorm:"embedded;embeddedPrefix:source_" json:"-"`
 }
 
 func (r Recipe) ConvertToDTO() RecipeDTO {
@@ -90,6 +93,7 @@ func (r Recipe) ConvertToDTO() RecipeDTO {
 		CreatedAt:    r.CreatedAt,
 		UpdatedAt:    r.UpdatedAt,
 		DeletedAt:    deletedAtPtr(r.DeletedAt),
+		Source:       r.Source.ConvertToDTO(),
 	}
 }
 
@@ -120,6 +124,9 @@ type RecipeDTO struct {
 	Visibility   Visibility `json:"visibility" example:"private"`
 	CreatedAt    time.Time  `json:"created_at"`
 	UpdatedAt    time.Time  `json:"updated_at"`
+	// Source is always set in a response. In an update, a source that is not
+	// set stays as it is and null removes it.
+	Source OptionalSource `json:"source,omitzero"`
 	// DeletedAt and PurgeAt are only set on trashed recipes (?scope=trash):
 	// when it was deleted, and when it will be permanently removed.
 	DeletedAt *time.Time `json:"deleted_at,omitempty"`
@@ -137,6 +144,11 @@ type RecipePermissions struct {
 }
 
 func (r RecipeDTO) ConvertFromDTO() Recipe {
+	var source RecipeSource
+	if r.Source.Value != nil {
+		source = r.Source.Value.ConvertFromDTO()
+	}
+
 	return Recipe{
 		ID:           r.ID,
 		Name:         r.Name,
@@ -146,6 +158,7 @@ func (r RecipeDTO) ConvertFromDTO() Recipe {
 		Visibility:   r.Visibility,
 		CreatedAt:    r.CreatedAt,
 		UpdatedAt:    r.UpdatedAt,
+		Source:       source,
 	}
 }
 

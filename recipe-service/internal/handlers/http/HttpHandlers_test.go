@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"recipe-service/internal/services"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -71,6 +73,8 @@ func (s *RecipeServiceMock) Create(recipeDTO m.RecipeDTO, ownerID uuid.UUID) (m.
 	switch recipeDTO.Name {
 	case "create":
 		return recipe, nil
+	case "badsource":
+		return m.RecipeDTO{}, &services.InvalidSourceError{Reason: errors.New("url is required")}
 	default:
 		return m.RecipeDTO{}, errors.New("error")
 	}
@@ -80,6 +84,8 @@ func (s *RecipeServiceMock) Update(recipeDTO m.RecipeDTO, requesterID uuid.UUID,
 	switch recipeDTO.Name {
 	case "update":
 		return recipe, nil
+	case "badsource":
+		return m.RecipeDTO{}, &services.InvalidSourceError{Reason: errors.New("url is required")}
 	case "notfound":
 		return m.RecipeDTO{}, errors.New("not found")
 	default:
@@ -1118,6 +1124,24 @@ func TestRecipeGetAll_Filter(t *testing.T) {
 
 			assert.Equal(t, tt.wantStatus, w.Code)
 			assert.Equal(t, tt.want, service.got)
+		})
+	}
+}
+
+func TestRecipeWrite_InvalidSource(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := NewHttpHandlers(&RecipeServiceMock{}, &LoggerInterfaceMock{})
+
+	for name, handle := range map[string]gin.HandlerFunc{"create": h.Create, "update": h.Update} {
+		t.Run(name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			c := authedContext(w, httptest.NewRequest("POST", "http://example.com/api/v2/recipe", strings.NewReader(`{"name":"badsource"}`)))
+			c.Params = gin.Params{{Key: "id", Value: uuid.NewString()}}
+
+			handle(c)
+
+			assert.Equal(t, http.StatusBadRequest, w.Code)
+			assert.JSONEq(t, `{"error":"source: url is required"}`, w.Body.String())
 		})
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -23,10 +24,13 @@ import (
 const (
 	MaxImageSize = 5 << 20 // 5 MB
 
-	// Other entity types (e.g. "ingredient") are a shared catalog with no
-	// owner, so any authenticated caller may act on them.
 	entityTypeRecipe = "recipe"
 )
+
+// allowedEntityTypes lists what an image can belong to. Adding a type also
+// takes an access rule in checkRecipeAccess and findByEntities, and a way to
+// purge its images.
+var allowedEntityTypes = []string{entityTypeRecipe}
 
 type imageService interface {
 	FindAll(pagination m.PaginationRequest) (m.PaginatedResponse[m.ImageDataDTO], error)
@@ -68,12 +72,13 @@ func (h HttpHandler) principal(ctx *gin.Context) (*oidc.Principal, bool) {
 	return principal, true
 }
 
-// checkRecipeAccess authorizes non-"recipe" entity types through unconditionally.
-// On denial it writes a 404 itself, matching recipe-service's behavior of not
-// revealing existence.
+// checkRecipeAccess refuses every entity type other than "recipe": there is no
+// rule for who may use those. On denial it writes a 404 itself, matching
+// recipe-service's behavior of not revealing existence.
 func (h HttpHandler) checkRecipeAccess(ctx *gin.Context, principal *oidc.Principal, entityType string, recipeID uuid.UUID, perm az.Permission) bool {
 	if entityType != entityTypeRecipe {
-		return true
+		ctx.JSON(http.StatusNotFound, gin.H{"error": "no images found"})
+		return false
 	}
 
 	var allowed bool
@@ -117,7 +122,11 @@ func (h HttpHandler) FindAll(ctx *gin.Context) {
 		return
 	}
 	if isBatch {
-		h.findByEntities(ctx, normalizeEntityType(ctx.DefaultQuery("entityType", entityTypeRecipe)), ids)
+		entityType, ok := parseEntityType(ctx, ctx.DefaultQuery("entityType", entityTypeRecipe))
+		if !ok {
+			return
+		}
+		h.findByEntities(ctx, entityType, ids)
 		return
 	}
 
@@ -142,18 +151,14 @@ func (h HttpHandler) findByEntities(ctx *gin.Context, entityType string, ids []u
 		return
 	}
 
-	if entityType == entityTypeRecipe {
-		var err error
-		ids, err = h.authorizer.FilterReadable(ctx.Request.Context(), principal, ids)
-		if err != nil {
-			ctx.JSON(http.StatusInternalServerError, gin.H{"error": "authorization check failed"})
-			return
-		}
+	ids, err := h.authorizer.FilterReadable(ctx.Request.Context(), principal, ids)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "authorization check failed"})
+		return
 	}
 
 	var images []m.ImageDataDTO
 	if len(ids) > 0 {
-		var err error
 		images, err = h.imageService.FindByEntities(entityType, ids)
 		if err != nil {
 			ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
@@ -164,10 +169,19 @@ func (h HttpHandler) findByEntities(ctx *gin.Context, entityType string, ids []u
 	ctx.JSON(http.StatusOK, m.SinglePage(images))
 }
 
-// normalizeEntityType makes "Recipe" mean "recipe". Without it, a different
-// spelling would skip checkRecipeAccess, which only guards "recipe".
-func normalizeEntityType(entityType string) string {
-	return strings.ToLower(strings.TrimSpace(entityType))
+// parseEntityType returns raw as one of allowedEntityTypes, whatever its case.
+// For any other type it writes a 400 and returns false.
+func parseEntityType(ctx *gin.Context, raw string) (string, bool) {
+	entityType := strings.ToLower(strings.TrimSpace(raw))
+	if entityType == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "entityType is required"})
+		return "", false
+	}
+	if !slices.Contains(allowedEntityTypes, entityType) {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "entityType must be one of: " + strings.Join(allowedEntityTypes, ", ")})
+		return "", false
+	}
+	return entityType, true
 }
 
 func (h HttpHandler) Find(ctx *gin.Context) {
@@ -214,7 +228,10 @@ func (h HttpHandler) SearchByRecipe(ctx *gin.Context) {
 	var imageDTO m.ImageDataDTO
 	var err error
 
-	imageDTO.EntityType = normalizeEntityType(ctx.Query("entityType"))
+	imageDTO.EntityType, ok = parseEntityType(ctx, ctx.Query("entityType"))
+	if !ok {
+		return
+	}
 	imageDTO.EntityID, err = uuid.Parse(ctx.Query("id"))
 	if err != nil {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid image ID"})
@@ -258,9 +275,8 @@ func (h HttpHandler) Create(ctx *gin.Context) {
 		return
 	}
 
-	imageFileDTO.EntityType = normalizeEntityType(ctx.Param("entityType"))
-	if imageFileDTO.EntityType == "" {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": "entityType is required"})
+	imageFileDTO.EntityType, ok = parseEntityType(ctx, ctx.Param("entityType"))
+	if !ok {
 		return
 	}
 

@@ -1,7 +1,9 @@
 package handlers
 
 import (
+	"errors"
 	"net/http"
+	"recipe-service/internal/services"
 	"strings"
 
 	m "github.com/ihulsbus/cookbook/shared/models"
@@ -138,6 +140,17 @@ func (h HttpHandlers) Get(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, recipeDTO)
 }
 
+// refuseSource answers 400 and returns true when err is about an invalid
+// recipe source.
+func refuseSource(ctx *gin.Context, err error) bool {
+	var invalid *services.InvalidSourceError
+	if !errors.As(err, &invalid) {
+		return false
+	}
+	ctx.JSON(http.StatusBadRequest, gin.H{"error": invalid.Error()})
+	return true
+}
+
 func (h HttpHandlers) Create(ctx *gin.Context) {
 	ownerID, ok := h.principalID(ctx)
 	if !ok {
@@ -155,6 +168,9 @@ func (h HttpHandlers) Create(ctx *gin.Context) {
 
 	recipeDTO, err = h.recipeService.Create(recipeDTO, ownerID)
 	if err != nil {
+		if refuseSource(ctx, err) {
+			return
+		}
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
@@ -187,6 +203,9 @@ func (h HttpHandlers) Update(ctx *gin.Context) {
 
 	recipeDTO, err = h.recipeService.Update(recipeDTO, requesterID, requesterGroups)
 	if err != nil {
+		if refuseSource(ctx, err) {
+			return
+		}
 		switch err.Error() {
 		case "not found":
 			ctx.JSON(http.StatusNotFound, gin.H{"error": "recipe not found"})

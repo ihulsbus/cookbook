@@ -10,6 +10,7 @@ type Config struct {
 	S3       S3Config
 	RabbitMQ RabbitMQConfig
 	Trash    TrashConfig
+	BookLink BookLinkConfig
 }
 
 type GlobalConfig struct {
@@ -73,6 +74,12 @@ type TrashConfig struct {
 	RetentionDays  int
 	PurgeInterval  time.Duration
 	PurgeBatchSize int
+}
+
+// BookLinkConfig says where to find a book that is a recipe's source.
+type BookLinkConfig struct {
+	// URLTemplate is a shop's address with {isbn} where the ISBN goes.
+	URLTemplate string
 }
 
 type LoggerInterface interface {

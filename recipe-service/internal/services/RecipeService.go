@@ -31,10 +31,11 @@ type RecipeRepository interface {
 const DefaultTrashRetention = 30 * 24 * time.Hour
 
 type RecipeService struct {
-	recipe         RecipeRepository
-	logger         m.LoggerInterface
-	trashRetention time.Duration
-	now            func() time.Time
+	recipe          RecipeRepository
+	logger          m.LoggerInterface
+	trashRetention  time.Duration
+	bookURLTemplate string
+	now             func() time.Time
 }
 
 // Option configures optional RecipeService behaviour.
@@ -63,10 +64,11 @@ func WithClock(now func() time.Time) Option {
 // (wired in config.go) - this service never publishes directly.
 func NewRecipeService(recipeRepo RecipeRepository, logger m.LoggerInterface, opts ...Option) *RecipeService {
 	s := &RecipeService{
-		recipe:         recipeRepo,
-		logger:         logger,
-		trashRetention: DefaultTrashRetention,
-		now:            time.Now,
+		recipe:          recipeRepo,
+		logger:          logger,
+		trashRetention:  DefaultTrashRetention,
+		bookURLTemplate: DefaultBookURLTemplate,
+		now:             time.Now,
 	}
 	for _, opt := range opts {
 		opt(s)
@@ -110,7 +112,7 @@ func (s RecipeService) FindAll(pagination m.PaginationRequest, requesterID uuid.
 	}
 
 	return m.PaginatedResponse[m.RecipeDTO]{
-		Data:       m.Recipe{}.ConvertAllToDTO(recipes),
+		Data:       s.toDTOs(recipes),
 		Pagination: m.NewPaginationMetadata(pagination.Page, pagination.Limit, total),
 	}, nil
 }
@@ -123,7 +125,7 @@ func (s RecipeService) findAllTrashed(pagination m.PaginationRequest, requesterI
 		return m.PaginatedResponse[m.RecipeDTO]{}, errors.New("internal server error")
 	}
 
-	dtos := m.Recipe{}.ConvertAllToDTO(recipes)
+	dtos := s.toDTOs(recipes)
 	for i := range dtos {
 		if dtos[i].DeletedAt != nil {
 			purgeAt := dtos[i].DeletedAt.Add(s.trashRetention)
@@ -197,7 +199,7 @@ func (s RecipeService) FindSingle(recipeDTO m.RecipeDTO, requesterID uuid.UUID, 
 		permissions = m.RecipePermissions{CanEdit: canWrite(recipe, shares, requesterID, requesterGroups)}
 	}
 
-	found := recipe.ConvertToDTO()
+	found := s.toDTO(recipe)
 	found.Permissions = &permissions
 	return found, nil
 }
@@ -286,6 +288,12 @@ func (s RecipeService) Create(recipeDTO m.RecipeDTO, ownerID uuid.UUID) (m.Recip
 		return m.RecipeDTO{}, errors.New("invalid visibility")
 	}
 
+	source, err := normalizeSource(recipeDTO.Source)
+	if err != nil {
+		return m.RecipeDTO{}, err
+	}
+	recipeDTO.Source = source
+
 	recipe := recipeDTO.ConvertFromDTO()
 	// Generated here (not left to the DB default) so the outbox event
 	// below can carry the real recipe ID before the row is even
@@ -304,7 +312,7 @@ func (s RecipeService) Create(recipeDTO m.RecipeDTO, ownerID uuid.UUID) (m.Recip
 		return m.RecipeDTO{}, err
 	}
 
-	return createdRecipe.ConvertToDTO(), nil
+	return s.toDTO(createdRecipe), nil
 }
 
 // Update applies changes to a recipe. The owner, or a requester holding a
@@ -347,8 +355,17 @@ func (s RecipeService) Update(recipeDTO m.RecipeDTO, requesterID uuid.UUID, requ
 		return m.RecipeDTO{}, errors.New("invalid visibility")
 	}
 
+	source, err := normalizeSource(recipeDTO.Source)
+	if err != nil {
+		return m.RecipeDTO{}, err
+	}
+	recipeDTO.Source = source
+
 	recipe := recipeDTO.ConvertFromDTO()
 	recipe.OwnerID = originalRecipe.OwnerID
+	if !source.Set {
+		recipe.Source = originalRecipe.Source
+	}
 
 	updatedRecipe, err = s.recipe.Update(recipe, func(shares []m.RecipeShare) (rmq.OutboxEvent, error) {
 		return buildOutboxEntry(rmq.RecipeUpdatedEvent, recipe, time.Now(), false, shares)
@@ -357,7 +374,7 @@ func (s RecipeService) Update(recipeDTO m.RecipeDTO, requesterID uuid.UUID, requ
 		return m.RecipeDTO{}, err
 	}
 
-	return updatedRecipe.ConvertToDTO(), nil
+	return s.toDTO(updatedRecipe), nil
 }
 
 // Delete removes a recipe. Only the owner may delete it - a write share
@@ -490,7 +507,7 @@ func (s RecipeService) UpdateVisibility(recipeID uuid.UUID, requesterID uuid.UUI
 		return m.RecipeDTO{}, errors.New("internal server error")
 	}
 
-	return updated.ConvertToDTO(), nil
+	return s.toDTO(updated), nil
 }
 
 // GetAccessState returns the authoritative RecipeAccessState for
@@ -545,7 +562,7 @@ func (s RecipeService) Restore(recipeID, requesterID uuid.UUID) (m.RecipeDTO, er
 		return m.RecipeDTO{}, errors.New("internal server error")
 	}
 
-	return restored.ConvertToDTO(), nil
+	return s.toDTO(restored), nil
 }
 
 // PurgeExpired hard-deletes up to limit recipes trashed before cutoff and

@@ -358,6 +358,10 @@ configs:
         purgeInterval: 1h
         purgeBatchSize: 100
 
+      # Where a recipe's book is linked to; {isbn} becomes its ISBN-13.
+      bookLink:
+        urlTemplate: "https://libris.nl/zoek?q={isbn}"
+
       recipeServiceInternal:
         baseURL: http://recipe-service:9090
       recipeService:

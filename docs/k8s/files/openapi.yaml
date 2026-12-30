@@ -769,8 +769,10 @@ paths:
           required: false
           schema:
             type: string
+            enum:
+              - recipe
             default: recipe
-          description: Type of the entities in entityIDs
+          description: Type of the entities in entityIDs. Anything but recipe is a 400.
       responses:
         '200':
           description: Returned on a succesful query
@@ -1278,6 +1280,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Insufficient-permissions'
+        '409':
+          $ref: '#/components/responses/Tag-conflict'
         '500':
           $ref: '#/components/responses/Internal-server-error'
       operationId: create-tag
@@ -1285,7 +1289,10 @@ paths:
         id: 3gv0rahl4v39w
       tags:
         - tag
-      description: Create a tag
+      description: >-
+        Create a tag. Allowed for every user. A name that differs from an
+        existing one only in case, accents or whitespace is refused with a
+        409 that returns the existing tag.
       requestBody:
         description: 'Body to create a tag. ID field must be omitted. If presented, the ID field will be ignored.'
         content:
@@ -1356,12 +1363,19 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Insufficient-permissions'
+        '404':
+          $ref: '#/components/responses/Not-Found'
+        '409':
+          $ref: '#/components/responses/Tag-conflict'
         '500':
           $ref: '#/components/responses/Internal-server-error'
       operationId: update-tag
       x-stoplight:
         id: ymw579l15at4y
-      description: Update a tag
+      description: >-
+        Rename a tag on every recipe that has it. Admins only. A 409 returns
+        the tag that already has the name; changing only the case or accents
+        of the tag itself is allowed.
       requestBody:
         description: "Body to update a tag. the ID field is ignored\r\n"
         content:
@@ -1390,7 +1404,9 @@ paths:
       operationId: delete-tag
       x-stoplight:
         id: 0jdusef330zqt
-      description: Delete a tag
+      description: >-
+        Delete a tag and remove it from every recipe. Admins only. Its name
+        can be used again afterwards.
       requestBody:
         description: No Body
         content:
@@ -3073,9 +3089,11 @@ paths:
       parameters:
         - schema:
             type: string
+            enum:
+              - recipe
           in: query
           name: entityType
-          description: 'Type of the entity queried. E.g.: recipe'
+          description: Type of the entity queried. Anything but recipe is a 400.
           required: true
         - schema:
             type: string
@@ -3274,11 +3292,63 @@ paths:
         description: No body required. Delete deletes all ingredient amounts linked to a recipe
 components:
   schemas:
+    RecipeSourceType:
+      type: string
+      title: RecipeSourceType
+      enum: [own, website, book, magazine, other]
+    RecipeSource:
+      type: object
+      title: RecipeSource
+      description: >-
+        Where a recipe comes from. The type decides which fields may be used;
+        a field that does not belong to it is a 400. own has no other fields.
+      required: [type]
+      properties:
+        type:
+          $ref: '#/components/schemas/RecipeSourceType'
+        title:
+          type: string
+          maxLength: 255
+          description: Required for book, magazine and other. Optional for website.
+        author:
+          type: string
+          maxLength: 255
+          description: Every type but own
+        url:
+          type: string
+          maxLength: 2048
+          description: An absolute http or https URL. Required for website, optional for book, magazine and other.
+        isbn:
+          type: string
+          description: >-
+            Book only. An ISBN-10 or ISBN-13 with a correct check digit, with
+            or without hyphens and spaces. Returned as the 13 digits of an ISBN-13.
+        issue:
+          type: string
+          maxLength: 50
+          description: Magazine only
+        page:
+          type: string
+          maxLength: 50
+          description: Book and magazine only
+        book_url:
+          type: string
+          readOnly: true
+          description: >-
+            Where to find the book with this isbn in a shop. The link is not
+            checked. Prefer url when that is set too.
+      examples:
+        - type: book
+          title: The Joy of Pies
+          author: A. Baker
+          isbn: '9780306406157'
+          page: 112-113
+          book_url: https://libris.nl/zoek?q=9780306406157
     FullRecipe:
       type: object
       title: FullRecipe
       description: Everything needed to show one recipe
-      required: [id, name, description, serving_count, owner_id, visibility, created_at, updated_at, ingredients, instructions, metadata, images, warnings, permissions]
+      required: [id, name, description, serving_count, owner_id, visibility, created_at, updated_at, source, ingredients, instructions, metadata, images, warnings, permissions]
       properties:
         id:
           type: string
@@ -3300,6 +3370,11 @@ components:
         updated_at:
           type: string
           format: date-time
+        source:
+          description: Null when the recipe has none
+          anyOf:
+            - $ref: '#/components/schemas/RecipeSource'
+            - type: 'null'
         ingredients:
           type: array
           description: In display order
@@ -3499,6 +3574,11 @@ components:
           type: integer
         visibility:
           $ref: '#/components/schemas/Visibility'
+        source:
+          description: Replaces the whole source. Null removes it.
+          anyOf:
+            - $ref: '#/components/schemas/RecipeSource'
+            - type: 'null'
         ingredients:
           type: array
           description: The complete list. Each ingredient may appear once.
@@ -3786,7 +3866,16 @@ components:
           description: ID of the tag
         name:
           type: string
+          minLength: 1
+          maxLength: 100
           description: Name of the tag
+        recipe_count:
+          type: integer
+          format: int64
+          readOnly: true
+          description: >-
+            Number of recipes with this tag, including private ones and those
+            in the trash. Only returned to admins, by GET /metadata/tag.
     Category:
       type: object
       examples:
@@ -3992,6 +4081,11 @@ components:
           type: string
           format: date-time
           description: When the recipe was last updated (KIT-39). Read-only.
+        source:
+          description: Null when the recipe has none. In an update, null removes it and leaving it out keeps it.
+          anyOf:
+            - $ref: '#/components/schemas/RecipeSource'
+            - type: 'null'
         deleted_at:
           type: string
           format: date-time
@@ -4048,6 +4142,23 @@ components:
           type: string
           format: date-time
           description: When this share was created. Read-only.
+    TagConflict:
+      title: TagConflict
+      type: object
+      description: Returned when a tag with the same name already exists. `tag` is the one to use instead.
+      examples:
+        - error: tag already exists
+          tag:
+            id: b04f3132-3736-4ab1-9afe-3ba4c67cf119
+            name: Vegan
+      required:
+        - error
+        - tag
+      properties:
+        error:
+          type: string
+        tag:
+          $ref: '#/components/schemas/Tag'
     IngredientConflict:
       title: IngredientConflict
       type: object
@@ -4386,7 +4497,6 @@ components:
         example: recipe
         enum:
           - recipe
-          - ingredient
       description: Type of the entity queried
       required: true
     InstructionID:
@@ -4580,6 +4690,12 @@ components:
                 candidates:
                   - id: d95751c7-6cf3-4a24-8e60-620121d7b050
                     name: Asparagus
+    Tag-conflict:
+      description: Response when a tag with the same name, ignoring case, accents and whitespace, already exists
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/TagConflict'
     Not-Found:
       description: Response when requested resource is not found
       content:

@@ -7,11 +7,15 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+
+	services "metadata-service/internal/services/tag"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/ihulsbus/cookbook/shared/models"
+	"github.com/ihulsbus/cookbook/shared/oidc"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -26,7 +30,11 @@ var (
 	}
 )
 
-func (s *TagServiceMock) FindAll(pagination models.PaginationRequest) (models.PaginatedResponse[models.TagDTO], error) {
+func (s *TagServiceMock) FindAll(pagination models.PaginationRequest, withRecipeCounts bool) (models.PaginatedResponse[models.TagDTO], error) {
+	if withRecipeCounts {
+		count := int64(3)
+		return models.PaginatedResponse[models.TagDTO]{Data: []models.TagDTO{{RecipeCount: &count}}}, nil
+	}
 	switch tag.Name {
 	case "findall":
 		return models.PaginatedResponse[models.TagDTO]{
@@ -250,7 +258,7 @@ func TestTagCreate_UnmarshalErr(t *testing.T) {
 	body, _ := io.ReadAll(resp.Body)
 
 	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
-	assert.Equal(t, `{"error":"unexpected JSON input"}`, string(body))
+	assert.Equal(t, `{"error":"expected a tag with a name of 1 to 100 characters"}`, string(body))
 }
 
 func TestTagCreate_CreateErr(t *testing.T) {
@@ -318,7 +326,7 @@ func TestTagUpdate_UnmarshalErr(t *testing.T) {
 	body, _ := io.ReadAll(resp.Body)
 
 	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
-	assert.Equal(t, `{"error":"EOF"}`, string(body))
+	assert.Equal(t, `{"error":"expected a tag with a name of 1 to 100 characters"}`, string(body))
 }
 
 func TestTagUpdate_IDRequiredErr(t *testing.T) {
@@ -427,4 +435,68 @@ func TestTagDelete_DeleteErr(t *testing.T) {
 
 	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
 	assert.Equal(t, []byte(`{"error":"error"}`), body)
+}
+
+func TestTagGetAll_RecipeCountsAreForAdmins(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	tag.Name = "findall"
+	h := NewTagHandlers(&TagServiceMock{}, &models.LoggerInterfaceMock{})
+
+	for role, want := range map[string]bool{"cookbook-admin": true, "cookbook-user": false} {
+		t.Run(role, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
+			oidc.SetPrincipal(c, &oidc.Principal{Roles: []string{role}})
+
+			h.GetAll(c)
+
+			assert.Equal(t, http.StatusOK, w.Code)
+			assert.Equal(t, want, strings.Contains(w.Body.String(), "recipe_count"))
+		})
+	}
+}
+
+// failingSave answers every create and update with err.
+type failingSave struct {
+	TagServiceMock
+	err error
+}
+
+func (s *failingSave) Create(models.TagDTO) (models.TagDTO, error) { return models.TagDTO{}, s.err }
+func (s *failingSave) Update(models.TagDTO) (models.TagDTO, error) { return models.TagDTO{}, s.err }
+
+func TestTagSave_Refused(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	existing := models.TagDTO{ID: uuid.New(), Name: "Vegan"}
+
+	tests := []struct {
+		name       string
+		tagName    string
+		err        error
+		wantStatus int
+		wantBody   string
+	}{
+		{"taken", " vegan", &services.ConflictError{Existing: existing}, http.StatusConflict, `{"error":"tag already exists","tag":{"id":"` + existing.ID.String() + `","name":"Vegan"}}`},
+		{"blank", " ", services.InvalidError("name is empty"), http.StatusBadRequest, `{"error":"name is empty"}`},
+		{"too long", strings.Repeat("a", 101), nil, http.StatusBadRequest, `{"error":"expected a tag with a name of 1 to 100 characters"}`},
+		{"unknown", "vegan", errors.New("not found"), http.StatusNotFound, `{"error":"tag not found"}`},
+	}
+	for _, tt := range tests {
+		h := NewTagHandlers(&failingSave{err: tt.err}, &models.LoggerInterfaceMock{})
+		for operation, handle := range map[string]gin.HandlerFunc{"create": h.Create, "update": h.Update} {
+			t.Run(tt.name+" "+operation, func(t *testing.T) {
+				body, _ := json.Marshal(models.TagDTO{Name: tt.tagName})
+				w := httptest.NewRecorder()
+				c, _ := gin.CreateTestContext(w)
+				c.Request = httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(body))
+				c.Params = gin.Params{{Key: "id", Value: uuid.NewString()}}
+
+				handle(c)
+
+				assert.Equal(t, tt.wantStatus, w.Code)
+				assert.JSONEq(t, tt.wantBody, w.Body.String())
+			})
+		}
+	}
 }
