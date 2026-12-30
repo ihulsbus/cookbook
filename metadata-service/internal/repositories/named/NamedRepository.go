@@ -171,7 +171,7 @@ func result(entry named.Entry, err error) (named.Entry, error) {
 // Delete removes the entry with id, also from the recipes that use it. For a
 // required kind it returns *named.InUseError instead when there are any. An
 // entry that does not exist is named.ErrNotFound.
-func (r *NamedRepository) Delete(id uuid.UUID, by uuid.UUID) error {
+func (r *NamedRepository) Delete(id, by uuid.UUID) error {
 	return r.db.Transaction(func(tx *gorm.DB) error {
 		entry, err := r.lock(tx, id)
 		if err != nil {
@@ -195,7 +195,7 @@ func (r *NamedRepository) Delete(id uuid.UUID, by uuid.UUID) error {
 
 // Merge gives every recipe with the entry from the entry into instead, deletes
 // from, and returns into. It returns named.ErrNotFound when either is missing.
-func (r *NamedRepository) Merge(from, into uuid.UUID, by uuid.UUID) (named.Entry, error) {
+func (r *NamedRepository) Merge(from, into, by uuid.UUID) (named.Entry, error) {
 	var kept named.Entry
 	err := r.db.Transaction(func(tx *gorm.DB) error {
 		var entries []named.Entry

@@ -13,6 +13,8 @@ import (
 	hh "github.com/ihulsbus/cookbook/shared/http"
 )
 
+const adminRole = "cookbook-admin"
+
 func IngredientService(ctx context.Context) {
 	// Keeps the recipe_access projection current; this is the only
 	// cross-service data flow at startup, and it's event-driven (no
@@ -80,12 +82,12 @@ func httpServer(ctx context.Context) {
 		ingredient := v2.Group("/ingredient")
 		{
 			// ?missing= shows how many recipes are affected, whoever owns them.
-			ingredient.GET("", hh.WhenQuery("missing", c.OIDCModule.RequireRole("cookbook-admin"), c.OIDCModule.RequireAuth()), c.IngredientHandlers.GetAll)
+			ingredient.GET("", hh.WhenQuery("missing", c.OIDCModule.RequireRole(adminRole), c.OIDCModule.RequireAuth()), c.IngredientHandlers.GetAll)
 
 			// The change log of ingredients and units. Static segments must
 			// be registered before :id so they aren't swallowed by the param route.
 			changes := ingredient.Group("/changes")
-			changes.Use(c.OIDCModule.RequireRole("cookbook-admin"))
+			changes.Use(c.OIDCModule.RequireRole(adminRole))
 			{
 				changes.GET("", c.ChangeLogHandlers.List)
 				changes.GET("/users", c.ChangeLogHandlers.Users)
@@ -105,13 +107,13 @@ func httpServer(ctx context.Context) {
 			}
 
 			updateIngredient := ingredient.Group("")
-			updateIngredient.Use(c.OIDCModule.RequireRole("cookbook-admin"))
+			updateIngredient.Use(c.OIDCModule.RequireRole(adminRole))
 			{
 				updateIngredient.PUT(":id", c.IngredientHandlers.Update)
 			}
 
 			adminIngredient := ingredient.Group("")
-			adminIngredient.Use(c.OIDCModule.RequireRole("cookbook-admin"))
+			adminIngredient.Use(c.OIDCModule.RequireRole(adminRole))
 			{
 				adminIngredient.DELETE(":id", c.IngredientHandlers.Delete)
 			}
@@ -128,19 +130,19 @@ func httpServer(ctx context.Context) {
 			}
 
 			createUnit := unit.Group("")
-			createUnit.Use(c.OIDCModule.RequireRole("cookbook-admin"))
+			createUnit.Use(c.OIDCModule.RequireRole(adminRole))
 			{
 				createUnit.POST("", c.UnitHandlers.Create)
 			}
 
 			updateUnit := unit.Group("")
-			updateUnit.Use(c.OIDCModule.RequireRole("cookbook-admin"))
+			updateUnit.Use(c.OIDCModule.RequireRole(adminRole))
 			{
 				updateUnit.PUT(":id", c.UnitHandlers.Update)
 			}
 
 			deleteUnit := unit.Group("")
-			deleteUnit.Use(c.OIDCModule.RequireRole("cookbook-admin"))
+			deleteUnit.Use(c.OIDCModule.RequireRole(adminRole))
 			{
 				deleteUnit.DELETE(":id", c.UnitHandlers.Delete)
 			}

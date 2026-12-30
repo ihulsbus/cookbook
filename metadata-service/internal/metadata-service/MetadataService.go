@@ -65,7 +65,7 @@ func httpServer(ctx context.Context) {
 			readAllMetadata := recipe.Group("")
 			// ?ids= is filtered per recipe in the handler, so anyone may use
 			// it; the full list is admin-only.
-			readAllMetadata.Use(hh.WhenQuery("ids", c.OIDCModule.RequireAuth(), c.OIDCModule.RequireRole("cookbook-admin")))
+			readAllMetadata.Use(hh.WhenQuery("ids", c.OIDCModule.RequireAuth(), c.OIDCModule.RequireRole(adminRole)))
 			{
 				readAllMetadata.GET("", c.MetadataHandlers.GetAll)
 			}
@@ -116,19 +116,19 @@ func httpServer(ctx context.Context) {
 			}
 
 			createDifficultyLevel := DifficultyLevel.Group("")
-			createDifficultyLevel.Use(c.OIDCModule.RequireRole("cookbook-admin"))
+			createDifficultyLevel.Use(c.OIDCModule.RequireRole(adminRole))
 			{
 				createDifficultyLevel.POST("", c.DifficultyLevelHandlers.Create)
 			}
 
 			updateDifficultyLevel := DifficultyLevel.Group("")
-			updateDifficultyLevel.Use(c.OIDCModule.RequireRole("cookbook-admin"))
+			updateDifficultyLevel.Use(c.OIDCModule.RequireRole(adminRole))
 			{
 				updateDifficultyLevel.PUT(":id", c.DifficultyLevelHandlers.Update)
 			}
 
 			deleteDifficultyLevel := DifficultyLevel.Group("")
-			deleteDifficultyLevel.Use(c.OIDCModule.RequireRole("cookbook-admin"))
+			deleteDifficultyLevel.Use(c.OIDCModule.RequireRole(adminRole))
 			{
 				deleteDifficultyLevel.DELETE(":id", c.DifficultyLevelHandlers.Delete)
 			}
@@ -144,19 +144,19 @@ func httpServer(ctx context.Context) {
 			}
 
 			createPreparationTime := PreparationTime.Group("")
-			createPreparationTime.Use(c.OIDCModule.RequireRole("cookbook-admin"))
+			createPreparationTime.Use(c.OIDCModule.RequireRole(adminRole))
 			{
 				createPreparationTime.POST("", c.PreparationTimeHandler.Create)
 			}
 
 			updatePreparationTime := PreparationTime.Group("")
-			updatePreparationTime.Use(c.OIDCModule.RequireRole("cookbook-admin"))
+			updatePreparationTime.Use(c.OIDCModule.RequireRole(adminRole))
 			{
 				updatePreparationTime.PUT(":id", c.PreparationTimeHandler.Update)
 			}
 
 			deletePreparationTime := PreparationTime.Group("")
-			deletePreparationTime.Use(c.OIDCModule.RequireRole("cookbook-admin"))
+			deletePreparationTime.Use(c.OIDCModule.RequireRole(adminRole))
 			{
 				deletePreparationTime.DELETE(":id", c.PreparationTimeHandler.Delete)
 			}

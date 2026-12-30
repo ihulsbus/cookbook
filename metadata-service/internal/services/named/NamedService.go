@@ -23,8 +23,8 @@ type NamedReader interface {
 type NamedWriter interface {
 	Create(name string, by uuid.UUID) (named.Entry, error)
 	Rename(id uuid.UUID, name string, by uuid.UUID) (named.Entry, error)
-	Delete(id uuid.UUID, by uuid.UUID) error
-	Merge(from, into uuid.UUID, by uuid.UUID) (named.Entry, error)
+	Delete(id, by uuid.UUID) error
+	Merge(from, into, by uuid.UUID) (named.Entry, error)
 }
 
 // NamedRepository stores the entries of one kind.
@@ -113,7 +113,7 @@ func (s *NamedService) Update(entry m.NamedDTO, by uuid.UUID) (m.NamedDTO, error
 
 // Delete removes an entry; one that is already gone is fine. It returns
 // *named.InUseError when recipes use it and cannot do without.
-func (s *NamedService) Delete(id uuid.UUID, by uuid.UUID) error {
+func (s *NamedService) Delete(id, by uuid.UUID) error {
 	err := s.repo.Delete(id, by)
 	var inUse *named.InUseError
 	switch {
@@ -129,7 +129,7 @@ func (s *NamedService) Delete(id uuid.UUID, by uuid.UUID) error {
 // Merge gives all recipes with from the entry into instead, deletes from, and
 // returns into. It returns named.InvalidError when they are the same, and
 // named.ErrNotFound when either does not exist.
-func (s *NamedService) Merge(from, into uuid.UUID, by uuid.UUID) (m.NamedDTO, error) {
+func (s *NamedService) Merge(from, into, by uuid.UUID) (m.NamedDTO, error) {
 	if from == into {
 		return m.NamedDTO{}, named.InvalidError("a " + s.kind.Name + " cannot be merged into itself")
 	}

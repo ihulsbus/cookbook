@@ -22,8 +22,8 @@ type NamedService interface {
 	FindSingle(id uuid.UUID) (m.NamedDTO, error)
 	Create(entry m.NamedDTO, by uuid.UUID) (m.NamedDTO, error)
 	Update(entry m.NamedDTO, by uuid.UUID) (m.NamedDTO, error)
-	Delete(id uuid.UUID, by uuid.UUID) error
-	Merge(from, into uuid.UUID, by uuid.UUID) (m.NamedDTO, error)
+	Delete(id, by uuid.UUID) error
+	Merge(from, into, by uuid.UUID) (m.NamedDTO, error)
 }
 
 // NamedHandlers serves the entries of one kind.
