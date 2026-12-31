@@ -53,6 +53,15 @@ func httpServer(ctx context.Context) {
 		// RequireRecipeAccess checks it directly with no extra lookup.
 		amount := v2.Group("/amount")
 		{
+			// The allergens of recipes, which follow from their amounts. Each
+			// checks itself which recipes the caller can read.
+			allergens := amount.Group("/allergens")
+			allergens.Use(c.OIDCModule.RequireAuth())
+			{
+				allergens.GET("", c.AllergenHandlers.ForRecipes)
+				allergens.GET("/search", c.AllergenHandlers.Search)
+			}
+
 			readAmounts := amount.Group("")
 			readAmounts.Use(c.OIDCModule.RequireAuth(), c.Authorizer.RequireRecipeAccess("id", az.PermissionRead))
 			{
@@ -98,6 +107,7 @@ func httpServer(ctx context.Context) {
 			{
 				readIngredient.GET("suggest", c.IngredientHandlers.Suggest)
 				readIngredient.GET(":id", c.IngredientHandlers.GetSingle)
+				readIngredient.GET(":id/allergens", c.AllergenHandlers.Get)
 			}
 
 			createIngredient := ingredient.Group("")
@@ -110,6 +120,7 @@ func httpServer(ctx context.Context) {
 			updateIngredient.Use(c.OIDCModule.RequireRole(adminRole))
 			{
 				updateIngredient.PUT(":id", c.IngredientHandlers.Update)
+				updateIngredient.PUT(":id/allergens", c.AllergenHandlers.Update)
 			}
 
 			adminIngredient := ingredient.Group("")

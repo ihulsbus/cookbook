@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	hh "github.com/ihulsbus/cookbook/shared/http"
 	m "github.com/ihulsbus/cookbook/shared/models"
 	"github.com/shopspring/decimal"
 )
@@ -21,6 +22,7 @@ const (
 	PartOwners       Part = "owners"
 	PartFilter       Part = "filter"
 	PartUsers        Part = "users"
+	PartAllergens    Part = "allergens"
 )
 
 // Warning says which part of an otherwise usable answer is missing.
@@ -73,7 +75,9 @@ type FullRecipe struct {
 	Instructions []InstructionStep    `json:"instructions"`
 	Metadata     *m.RecipeMetadataDTO `json:"metadata"`
 	Images       []m.ImageDataDTO     `json:"images"`
-	Warnings     []Warning            `json:"warnings"`
+	// Allergens are all unknown when they could not be loaded.
+	Allergens m.RecipeAllergensDTO `json:"allergens"`
+	Warnings  []Warning            `json:"warnings"`
 	// Permissions is what the caller may do, as computed by recipe-service.
 	Permissions m.RecipePermissions `json:"permissions"`
 }
@@ -84,8 +88,9 @@ type BrowseQuery struct {
 	Scope      m.RecipeListScope
 	Search     string
 	// Category and Tag are uuid.Nil when not filtering.
-	Category uuid.UUID
-	Tag      uuid.UUID
+	Category  uuid.UUID
+	Tag       uuid.UUID
+	Allergens hh.AllergenFilter
 }
 
 // RecipeCard is the summary of a recipe shown while browsing.
@@ -100,12 +105,17 @@ type RecipeCard struct {
 	// Shared is true when someone else owns the recipe and shared it with
 	// the caller, as opposed to it being the caller's own or public.
 	Shared bool `json:"shared"`
+	// Allergens are all unknown when they could not be loaded.
+	Allergens m.RecipeAllergensDTO `json:"allergens"`
 }
 
 // CardPage is one page of recipe cards.
 type CardPage struct {
 	m.PaginatedResponse[RecipeCard]
-	Warnings []Warning `json:"warnings"`
+	// HiddenUnknown is only set when nothing was found: the number of recipes
+	// that were left out because an allergen is unknown.
+	HiddenUnknown int64     `json:"hidden_unknown,omitempty"`
+	Warnings      []Warning `json:"warnings"`
 }
 
 // RecipeInput is a whole recipe as the client submits it. On an update, a

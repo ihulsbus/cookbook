@@ -156,11 +156,12 @@ func TestBrowse_ParsesQuery(t *testing.T) {
 	s := &stub{}
 
 	w := serve(NewRecipeHandlers(s, s, nopLogger{}), uuid.NewString(), http.MethodGet,
-		"/recipes?page=2&limit=500&scope=shared&q=%20pie%20&category="+category.String()+"&tag="+tag.String(), "")
+		"/recipes?page=2&limit=500&scope=shared&q=%20pie%20&category="+category.String()+"&tag="+tag.String()+"&without=milk,%20nuts,milk&include_unknown=true", "")
 
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.Equal(t, services.BrowseQuery{
 		Pagination: m.PaginationRequest{Page: 2, Limit: 100}, Scope: m.ScopeShared, Search: "pie", Category: category, Tag: tag,
+		Allergens: hh.AllergenFilter{Without: []m.Allergen{"milk", "nuts"}, IncludeUnknown: true},
 	}, s.query)
 }
 

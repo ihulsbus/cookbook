@@ -64,7 +64,7 @@ func (h *RecipeHandlers) Get(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, recipe)
 }
 
-// Browse serves GET /recipes?page=&limit=&scope=&q=&category=&tag=.
+// Browse serves GET /recipes?page=&limit=&scope=&q=&category=&tag=&without=&include_unknown=.
 func (h *RecipeHandlers) Browse(ctx *gin.Context) {
 	principal, ok := oidc.PrincipalFromContext(ctx)
 	if !ok {
@@ -200,6 +200,9 @@ func browseQuery(ctx *gin.Context) (services.BrowseQuery, error) {
 		return services.BrowseQuery{}, err
 	}
 	if query.Tag, err = optionalID(ctx, "tag"); err != nil {
+		return services.BrowseQuery{}, err
+	}
+	if query.Allergens, err = hh.ParseAllergenFilter(ctx); err != nil {
 		return services.BrowseQuery{}, err
 	}
 

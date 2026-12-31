@@ -9,6 +9,7 @@ import (
 	"bff-service/internal/clients"
 
 	"github.com/google/uuid"
+	hh "github.com/ihulsbus/cookbook/shared/http"
 	m "github.com/ihulsbus/cookbook/shared/models"
 )
 
@@ -38,6 +39,9 @@ type backend struct {
 	images       []m.ImageDataDTO
 	names        map[uuid.UUID]string
 	matches      []uuid.UUID
+	allergens    []m.RecipeAllergensDTO
+	// safe and possiblySafe answer an allergen filter without and with unknown.
+	safe, possiblySafe []uuid.UUID
 
 	fail map[string]error
 
@@ -83,6 +87,17 @@ func (b *backend) Amounts(context.Context, uuid.UUID) ([]m.AmountDTO, error) {
 
 func (b *backend) Ingredients(context.Context, []uuid.UUID) ([]m.IngredientDTO, error) {
 	return b.ingredients, b.call("ingredients")
+}
+
+func (b *backend) RecipeAllergens(context.Context, []uuid.UUID) ([]m.RecipeAllergensDTO, error) {
+	return b.allergens, b.call("allergens")
+}
+
+func (b *backend) SearchWithoutAllergens(_ context.Context, filter hh.AllergenFilter) ([]uuid.UUID, error) {
+	if filter.IncludeUnknown {
+		return b.possiblySafe, b.call("search possibly safe")
+	}
+	return b.safe, b.call("search safe")
 }
 
 func (b *backend) Units(context.Context, []uuid.UUID) ([]m.UnitDTO, error) {

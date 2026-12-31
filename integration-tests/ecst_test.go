@@ -4,6 +4,7 @@ package integration
 
 import (
 	"net/http"
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -284,4 +285,28 @@ func TestSharedRecipePermissions(t *testing.T) {
 	recipe = read(owner)
 	assert.Equal(t, "changed", recipe.Name)
 	assert.Equal(t, m.VisibilityPrivate, recipe.Visibility, "only the owner decides who can see it")
+}
+
+// Requests for a new recipe can arrive together, before its event does. Each
+// then looks up the access itself, and all of them have to succeed.
+func TestSimultaneousRequestsBeforeTheEvent(t *testing.T) {
+	t.Parallel()
+	owner := env.issuer.newUser(t)
+	for range 10 {
+		recipe := createRecipe(t, owner)
+		_, err := env.ingredient.db.Exec(t.Context(), `DELETE FROM recipe_accesses WHERE recipe_id = $1`, recipe.ID)
+		require.NoError(t, err)
+
+		statuses := make([]int, 8)
+		var group sync.WaitGroup
+		for i := range statuses {
+			group.Go(func() {
+				statuses[i] = send(t, owner, http.MethodGet, env.ingredient, "/api/v2/amount/"+recipe.ID.String(), nil).status
+			})
+		}
+		group.Wait()
+		for _, status := range statuses {
+			assert.NotEqual(t, http.StatusForbidden, status)
+		}
+	}
 }

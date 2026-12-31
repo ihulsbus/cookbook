@@ -15,6 +15,7 @@ import (
 type IngredientRepository interface {
 	FindAll(pagination m.PaginationRequest, query string) ([]m.Ingredient, int64, error)
 	FindGaps(pagination m.PaginationRequest, query string) ([]m.IngredientGap, int64, error)
+	FindUnknownAllergens(pagination m.PaginationRequest, query string) ([]m.IngredientGap, int64, error)
 	FindByIDs(ids []uuid.UUID) ([]m.Ingredient, error)
 	FindSingle(ingredient m.Ingredient) (m.Ingredient, error)
 	FindByName(name string) (m.Ingredient, error)
@@ -80,7 +81,17 @@ func (s IngredientService) FindAll(pagination m.PaginationRequest, query string)
 // recipes need, the most needed first, each with the number of those recipes.
 // That number includes private recipes, so it is for admins only.
 func (s IngredientService) FindGaps(pagination m.PaginationRequest, query string) (m.PaginatedResponse[m.IngredientDTO], error) {
-	gaps, total, err := s.repo.FindGaps(pagination, strings.TrimSpace(query))
+	return gapPage(s.repo.FindGaps, pagination, query)
+}
+
+// FindUnknownAllergens is FindGaps for the ingredients with an unknown allergen.
+// Its number is that of the recipes that use the ingredient.
+func (s IngredientService) FindUnknownAllergens(pagination m.PaginationRequest, query string) (m.PaginatedResponse[m.IngredientDTO], error) {
+	return gapPage(s.repo.FindUnknownAllergens, pagination, query)
+}
+
+func gapPage(find func(m.PaginationRequest, string) ([]m.IngredientGap, int64, error), pagination m.PaginationRequest, query string) (m.PaginatedResponse[m.IngredientDTO], error) {
+	gaps, total, err := find(pagination, strings.TrimSpace(query))
 	if err != nil {
 		return m.PaginatedResponse[m.IngredientDTO]{}, errors.New("internal server error")
 	}

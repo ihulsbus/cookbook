@@ -205,6 +205,33 @@ the backup first:
 sed "s/SELECT unaccent('unaccent', /SELECT public.unaccent('public.unaccent', /" backup.sql > backup-fixed.sql
 ```
 
+### Filling in the allergens
+
+Every ingredient starts with 14 unknown allergens. `ingredient-service` can fill
+in many at once from [`allergens.csv`](ingredient-service/allergens.csv), which
+has a line for each ingredient of the seeded catalog. Unknown is safe and a wrong "free
+from" is not, so **check that list yourself first**. The top of the file explains
+how it works.
+
+1. Copy the list to the server, next to `docker-compose.yml`.
+2. See what it would do. This stores nothing. It names every ingredient that
+   would change and every one that would still have unknown allergens:
+   ```bash
+   docker compose run --rm -T ingredient-service -import-allergens < allergens.csv
+   ```
+3. Correct the list, add ingredients that are not on it, and repeat step 2
+   until you agree with the result.
+4. Store it:
+   ```bash
+   docker compose run --rm -T ingredient-service -import-allergens -apply < allergens.csv
+   ```
+
+It only fills in unknown allergens and never changes what is already recorded, so
+you can run it again whenever the list has grown. A line that starts with `!`
+shows where the list and the website disagree; the website wins. In the change
+log these changes are by "System". To correct a mistake, edit the ingredient on
+the website.
+
 ### From RabbitMQ 3.13 to 4.4
 
 Needed once, for an installation that still runs `rabbitmq:3-management-alpine`.

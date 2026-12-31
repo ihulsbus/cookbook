@@ -304,6 +304,18 @@ func TestAdminReads(t *testing.T) {
 			func(url string, doer HTTPDoer) (any, error) {
 				return NewIngredientClient(url, doer).CountGaps(callerContext())
 			}, int64(12)},
+		{"unknown allergens", `{"data":[],"pagination":{"total":5}}`, "/api/v2/ingredient", map[string][]string{"missing": {"allergens"}, "limit": {"1"}},
+			func(url string, doer HTTPDoer) (any, error) {
+				return NewIngredientClient(url, doer).CountUnknownAllergens(callerContext())
+			}, int64(5)},
+		{"recipe allergens", `{"data":[{"recipe_id":"` + id.String() + `","unknown":["milk"]}]}`, "/api/v2/amount/allergens", map[string][]string{"ids": {id.String()}},
+			func(url string, doer HTTPDoer) (any, error) {
+				return NewIngredientClient(url, doer).RecipeAllergens(callerContext(), []uuid.UUID{id})
+			}, []m.RecipeAllergensDTO{{RecipeID: id, Unknown: []m.Allergen{"milk"}}}},
+		{"allergen search", `{"recipe_ids":["` + id.String() + `"]}`, "/api/v2/amount/allergens/search", map[string][]string{"without": {"milk,nuts"}, "include_unknown": {"true"}},
+			func(url string, doer HTTPDoer) (any, error) {
+				return NewIngredientClient(url, doer).SearchWithoutAllergens(callerContext(), hh.AllergenFilter{Without: []m.Allergen{"milk", "nuts"}, IncludeUnknown: true})
+			}, []uuid.UUID{id}},
 		{"ingredient changes", entry, "/api/v2/ingredient/changes", filter.Query(),
 			func(url string, doer HTTPDoer) (any, error) {
 				return NewIngredientClient(url, doer).Changes(callerContext(), filter)

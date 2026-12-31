@@ -35,6 +35,8 @@ type fakeGaps struct {
 
 func (g fakeGaps) CountGaps(context.Context) (int64, error) { return g.count, g.err }
 
+func (g fakeGaps) CountUnknownAllergens(context.Context) (int64, error) { return 7, nil }
+
 // fakeUsers knows some names; "" is a user whose name cannot be loaded.
 type fakeUsers map[uuid.UUID]string
 
@@ -130,11 +132,11 @@ func TestChangeUsers(t *testing.T) {
 
 func TestProblems(t *testing.T) {
 	t.Parallel()
-	count := int64(3)
+	count, unknown := int64(3), int64(7)
 
 	s := &AdminService{Gaps: fakeGaps{count: count}, Logger: nopLogger{}}
-	assert.Equal(t, []Problem{{ProblemMissingValues, &count}}, s.Problems(t.Context()))
+	assert.Equal(t, []Problem{{ProblemMissingValues, &count}, {ProblemUnknownAllergens, &unknown}}, s.Problems(t.Context()))
 
 	s.Gaps = fakeGaps{err: errDown}
-	assert.Equal(t, []Problem{{ProblemMissingValues, nil}}, s.Problems(t.Context()))
+	assert.Equal(t, []Problem{{ProblemMissingValues, nil}, {ProblemUnknownAllergens, &unknown}}, s.Problems(t.Context()), "one failure does not affect the others")
 }
