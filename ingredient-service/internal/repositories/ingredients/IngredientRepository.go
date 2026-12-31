@@ -95,9 +95,31 @@ const joinGaps = `JOIN (
 	GROUP BY gap.id
 ) gaps ON gaps.id = ingredients.id`
 
+// joinUnknownAllergens joins the ingredients with at least one unknown allergen
+// to the number of recipes that use them, which can be 0.
+const joinUnknownAllergens = `JOIN (
+	SELECT gap.id, count(DISTINCT amounts.recipe_id) AS missing_in_recipes
+	FROM ingredients gap
+	LEFT JOIN amounts ON gap.id::text = amounts.ingredient_id::text
+	WHERE ? > (SELECT count(*) FROM ingredient_allergens known WHERE known.ingredient_id = gap.id)
+	GROUP BY gap.id
+) gaps ON gaps.id = ingredients.id`
+
 // FindGaps is FindAll for only the ingredients without a density or weight that
 // recipes need. Those that affect the most recipes come first.
 func (r IngredientRepository) FindGaps(pagination m.PaginationRequest, query string) ([]m.IngredientGap, int64, error) {
+	return r.findGaps(pagination, query, joinGaps, m.DimensionVolume, m.DimensionCount)
+}
+
+// FindUnknownAllergens is FindAll for only the ingredients with an unknown
+// allergen. Those that the most recipes use come first.
+func (r IngredientRepository) FindUnknownAllergens(pagination m.PaginationRequest, query string) ([]m.IngredientGap, int64, error) {
+	return r.findGaps(pagination, query, joinUnknownAllergens, len(m.Allergens))
+}
+
+// findGaps pages through the ingredients that join, with its args, keeps. It
+// has to join them to gaps.missing_in_recipes.
+func (r IngredientRepository) findGaps(pagination m.PaginationRequest, query, join string, args ...any) ([]m.IngredientGap, int64, error) {
 	var gaps []m.IngredientGap
 	var total int64
 
@@ -106,7 +128,7 @@ func (r IngredientRepository) FindGaps(pagination m.PaginationRequest, query str
 		return nil, 0, err
 	}
 	withGaps := func(db *gorm.DB) *gorm.DB {
-		return db.Model(&m.Ingredient{}).Joins(joinGaps, m.DimensionVolume, m.DimensionCount)
+		return db.Model(&m.Ingredient{}).Joins(join, args...)
 	}
 
 	if err := r.db.Scopes(withGaps, matching).Count(&total).Error; err != nil {

@@ -550,6 +550,19 @@ func (IngredientRepositoryMock) FindGaps(pagination models.PaginationRequest, qu
 	return []models.IngredientGap{{Ingredient: ingredient, MissingInRecipes: 3}}, 1, nil
 }
 
+func (r IngredientRepositoryMock) FindUnknownAllergens(pagination models.PaginationRequest, query string) ([]models.IngredientGap, int64, error) {
+	return r.FindGaps(pagination, query)
+}
+
+func TestIngredientFindUnknownAllergens(t *testing.T) {
+	s := NewIngredientService(&IngredientRepositoryMock{}, usageStub{})
+
+	found, err := s.FindUnknownAllergens(models.NormalizePagination(1, 25), " flour ")
+
+	assert.NoError(t, err)
+	assert.Equal(t, int64(3), *found.Data[0].MissingInRecipes)
+}
+
 func TestIngredientFindGaps(t *testing.T) {
 	s := NewIngredientService(&IngredientRepositoryMock{}, usageStub{})
 	pagination := models.NormalizePagination(1, 25)

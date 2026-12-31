@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/ihulsbus/cookbook/shared/changelog"
@@ -111,11 +112,41 @@ func (c *IngredientClient) Units(ctx context.Context, ids []uuid.UUID) ([]m.Unit
 	return batch[m.UnitDTO](ctx, c.service, "/unit", "ids", ids, nil)
 }
 
+// RecipeAllergens returns the allergens of recipes, leaving out those that the
+// caller may not read.
+func (c *IngredientClient) RecipeAllergens(ctx context.Context, recipeIDs []uuid.UUID) ([]m.RecipeAllergensDTO, error) {
+	return batch[m.RecipeAllergensDTO](ctx, c.service, "/amount/allergens", "ids", recipeIDs, nil)
+}
+
+// SearchWithoutAllergens returns the readable recipes that filter keeps, newest
+// first.
+func (c *IngredientClient) SearchWithoutAllergens(ctx context.Context, filter hh.AllergenFilter) ([]uuid.UUID, error) {
+	without := make([]string, len(filter.Without))
+	for i, allergen := range filter.Without {
+		without[i] = string(allergen)
+	}
+	query := url.Values{"without": {strings.Join(without, ",")}, "include_unknown": {strconv.FormatBool(filter.IncludeUnknown)}}
+
+	var found m.AllergenSearchResultDTO
+	err := c.call(ctx, http.MethodGet, "/amount/allergens/search", query, nil, &found)
+	return found.RecipeIDs, err
+}
+
 // CountGaps returns how many ingredients have no density or weight while recipes
 // need it. Admins only.
 func (c *IngredientClient) CountGaps(ctx context.Context) (int64, error) {
+	return c.countMissing(ctx, "true")
+}
+
+// CountUnknownAllergens returns how many ingredients have an unknown allergen.
+// Admins only.
+func (c *IngredientClient) CountUnknownAllergens(ctx context.Context) (int64, error) {
+	return c.countMissing(ctx, "allergens")
+}
+
+func (c *IngredientClient) countMissing(ctx context.Context, missing string) (int64, error) {
 	var page m.PaginatedResponse[m.IngredientDTO]
-	err := c.call(ctx, http.MethodGet, "/ingredient", url.Values{"missing": {"true"}, "limit": {"1"}}, nil, &page)
+	err := c.call(ctx, http.MethodGet, "/ingredient", url.Values{"missing": {missing}, "limit": {"1"}}, nil, &page)
 	return page.Pagination.Total, err
 }
 

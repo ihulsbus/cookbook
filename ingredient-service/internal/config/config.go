@@ -2,15 +2,18 @@ package config
 
 import (
 	"context"
+	alh "ingredient-service/internal/handlers/allergens"
 	ah "ingredient-service/internal/handlers/amounts"
 	ih "ingredient-service/internal/handlers/ingredients"
 	uh "ingredient-service/internal/handlers/units"
+	alr "ingredient-service/internal/repositories/allergens"
 	ar "ingredient-service/internal/repositories/amounts"
 	ir "ingredient-service/internal/repositories/ingredients"
 	ur "ingredient-service/internal/repositories/units"
 	as "ingredient-service/internal/services/AmountService"
 	is "ingredient-service/internal/services/IngredientService"
 	us "ingredient-service/internal/services/UnitService"
+	als "ingredient-service/internal/services/allergens"
 	"time"
 
 	az "github.com/ihulsbus/cookbook/shared/authz"
@@ -50,12 +53,14 @@ var (
 	AmountRepository     *ar.AmountRepository
 	IngredientRepository *ir.IngredientRepository
 	UnitRepository       *ur.UnitRepository
+	AllergenRepository   *alr.AllergenRepository
 
 	ChangeLog *changelog.Log
 
 	AmountService     *as.AmountService
 	IngredientService *is.IngredientService
 	UnitService       *us.UnitService
+	AllergenService   *als.AllergenService
 
 	// Authorizer answers CanRead/CanWrite against a local projection kept
 	// current by Projector's RabbitMQ consumer, falling back to
@@ -66,6 +71,7 @@ var (
 	AmountHandlers     *ah.AmountHandlers
 	IngredientHandlers *ih.IngredientHandlers
 	UnitHandlers       *uh.UnitHandlers
+	AllergenHandlers   *alh.AllergenHandlers
 	HealthHandler      *healthh.Handlers
 	ChangeLogHandlers  *changelog.Handlers
 )
@@ -111,12 +117,14 @@ func init() {
 	AmountRepository = ar.NewAmountRepository(DatabaseClient)
 	IngredientRepository = ir.NewIngredientRepository(DatabaseClient)
 	UnitRepository = ur.NewUnitRepository(DatabaseClient)
+	AllergenRepository = alr.NewAllergenRepository(DatabaseClient)
 
 	ChangeLog = changelog.NewLog(DatabaseClient)
 
 	AmountService = as.NewAmountService(AmountRepository)
 	IngredientService = is.NewIngredientService(IngredientRepository, AmountRepository)
 	UnitService = us.NewUnitService(UnitRepository, AmountRepository)
+	AllergenService = als.NewAllergenService(AllergenRepository, IngredientRepository)
 
 	Projector = az.NewProjector(DatabaseClient, az.WithPurgeHook(AmountRepository.PurgeRecipe))
 	Authorizer = az.NewAuthorizer(DatabaseClient, Logger)
@@ -126,6 +134,7 @@ func init() {
 	AmountHandlers = ah.NewAmountHandlers(AmountService, Logger)
 	IngredientHandlers = ih.NewIngredientHandlers(IngredientService, Logger)
 	UnitHandlers = uh.NewUnitHandlers(UnitService, Logger)
+	AllergenHandlers = alh.NewAllergenHandlers(AllergenService, Authorizer, Logger)
 	ChangeLogHandlers = changelog.NewHandlers(ChangeLog, Logger)
 	HealthHandler = healthh.NewHealthHandlers(DatabaseClient, Logger)
 }

@@ -30,16 +30,21 @@ type ChangeReader interface {
 	ChangeUsers(ctx context.Context) ([]uuid.UUID, error)
 }
 
-// GapCounter counts the ingredients without a density or weight that recipes need.
+// GapCounter counts the ingredients with incomplete data.
 type GapCounter interface {
 	CountGaps(ctx context.Context) (int64, error)
+	CountUnknownAllergens(ctx context.Context) (int64, error)
 }
 
 // ProblemKind is a kind of incomplete data that an admin can fix.
 type ProblemKind string
 
-// ProblemMissingValues are ingredients without a density or weight.
-const ProblemMissingValues ProblemKind = "missing_values"
+const (
+	// ProblemMissingValues are ingredients without a density or weight.
+	ProblemMissingValues ProblemKind = "missing_values"
+	// ProblemUnknownAllergens are ingredients with an unknown allergen.
+	ProblemUnknownAllergens ProblemKind = "unknown_allergens"
+)
 
 // Problem says how many entries have a kind of incomplete data. It never says
 // which recipes that affects, because they can be private.
@@ -88,6 +93,7 @@ func (s *AdminService) Problems(ctx context.Context) []Problem {
 		count func(context.Context) (int64, error)
 	}{
 		{ProblemMissingValues, s.Gaps.CountGaps},
+		{ProblemUnknownAllergens, s.Gaps.CountUnknownAllergens},
 	}
 
 	problems := make([]Problem, len(checks))

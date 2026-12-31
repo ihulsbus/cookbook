@@ -97,6 +97,7 @@ func initDatabase() {
 		&models.Ingredient{},
 		&models.Unit{},
 		&models.Amount{},
+		&models.IngredientAllergen{},
 	); err != nil {
 		Logger.Fatalf("Error while automigrating database: %s", err.Error())
 	}

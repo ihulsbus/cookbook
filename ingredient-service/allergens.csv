@@ -1,0 +1,1858 @@
+# The allergens of the ingredients in the catalog, one per line, for
+# "ingredient-service -import-allergens". See PRODUCTION.md. Check this list
+# yourself before you apply it.
+#
+# names:    the name in the catalog. Capitals, accents and extra spaces do not
+#           matter. Separate several names for the same thing by |.
+# contains: the allergens it contains, separated by spaces.
+# free:     the allergens it is free from. "rest" means all others, and
+#           "rest except sulphites" leaves that one unknown.
+#
+# What a line does not mention stays unknown. A wrong "free" is dangerous and an
+# unknown is not. So "rest" is for foods that nothing is added to, "except" is for
+# what differs by brand or treatment, and a mixed product has only what it
+# normally contains. A line without anything needs a look at the label: fill it
+# in here, or on the website.
+#
+# Allergens: gluten crustaceans eggs fish peanuts soy milk nuts celery mustard
+# sesame sulphites lupin molluscs
+names,contains,free
+
+# Vegetables
+Onion,,rest
+Red onion,,rest
+White onion,,rest
+Shallot,,rest
+Spring onion,,rest
+Leek,,rest
+Garlic,,rest
+Black garlic,,rest
+Chives,,rest
+Garlic chives,,rest
+Ramps,,rest
+Wild garlic,,rest
+Pearl onion,,rest
+Carrot,,rest
+Parsnip,,rest
+Celery,celery,rest
+Celeriac,celery,rest
+Beetroot,,rest
+Golden beetroot,,rest
+Turnip,,rest
+Swede (rutabaga),,rest
+Radish,,rest
+Black radish,,rest
+Daikon,,rest
+Horseradish root,,rest
+Salsify,,rest
+Parsley root,,rest
+Jerusalem artichoke,,rest
+Kohlrabi,,rest
+Jicama,,rest
+Yacon,,rest
+Potato,,rest
+Waxy potato,,rest
+Floury potato,,rest
+New potato,,rest
+Purple potato,,rest
+Sweet potato,,rest
+Purple sweet potato,,rest
+Purple yam,,rest
+Yam,,rest
+Cassava,,rest
+Taro,,rest
+Malanga,,rest
+Oca,,rest
+Ulluco,,rest
+Konjac,,rest except sulphites
+Lotus root,,rest
+Water chestnut,,rest except sulphites
+Arrowhead tuber,,rest
+Mountain yam,,rest
+Burdock root,,rest
+Bamboo shoot,,rest except sulphites
+Crosne,,rest
+Tomato,,rest
+Cherry tomato,,rest
+Plum tomato,,rest
+Beefsteak tomato,,rest
+Green tomato,,rest
+Sun-dried tomato,,rest except sulphites
+Tomatillo,,rest
+Aubergine (eggplant),,rest
+Thai eggplant,,rest
+Pea eggplant,,rest
+Japanese eggplant,,rest
+Red bell pepper,,rest
+Yellow bell pepper,,rest
+Green bell pepper,,rest
+Orange bell pepper,,rest
+Pointed pepper,,rest
+Padrón pepper,,rest
+Shishito pepper,,rest
+Banana pepper,,rest
+Cucumber,,rest
+Persian cucumber,,rest
+Gherkin,,rest except mustard sulphites
+Courgette (zucchini),,rest
+Yellow squash,,rest
+Pattypan squash,,rest
+Pumpkin,,rest
+Butternut squash,,rest
+Hokkaido squash,,rest
+Kabocha squash,,rest
+Acorn squash,,rest
+Spaghetti squash,,rest
+Delicata squash,,rest
+Chayote,,rest
+Bitter melon,,rest
+Winter melon,,rest
+Luffa,,rest
+Bottle gourd,,rest
+Snake gourd,,rest
+Pointed gourd,,rest
+Ivy gourd,,rest
+Courgette flower,,rest
+White cabbage,,rest
+Red cabbage,,rest
+Savoy cabbage,,rest
+Pointed cabbage,,rest
+Napa cabbage,,rest
+Brussels sprout,,rest
+Broccoli,,rest
+Broccolini,,rest
+Chinese broccoli,,rest
+Cauliflower,,rest
+Romanesco,,rest
+Kale,,rest
+Cavolo nero,,rest
+Collard greens,,rest
+Pak choi,,rest
+Baby pak choi,,rest
+Choy sum,,rest
+Tatsoi,,rest
+Mizuna,,rest
+Mustard greens,,rest except mustard
+Komatsuna,,rest
+Turnip greens,,rest
+Broccoli rabe,,rest
+Spinach,,rest
+Baby spinach,,rest
+New Zealand spinach,,rest
+Water spinach,,rest
+Malabar spinach,,rest
+Amaranth leaves,,rest
+Swiss chard,,rest
+Purslane,,rest
+Sorrel,,rest
+Nettle,,rest
+Dandelion greens,,rest
+Samphire,,rest
+Sea aster,,rest
+Cassava leaves,,rest
+Moringa leaves,,rest
+Papaya leaves,,rest
+Sweet potato leaves,,rest
+Jute mallow,,rest
+Taro leaves,,rest
+Pea shoots,,rest
+Fiddlehead fern,,rest
+Vine leaves,,rest except sulphites
+Banana blossom,,rest except sulphites
+Iceberg lettuce,,rest
+Romaine lettuce,,rest
+Little gem lettuce,,rest
+Butterhead lettuce,,rest
+Lamb's lettuce,,rest
+Rocket (arugula),,rest
+Watercress,,rest
+Garden cress,,rest
+Chicory,,rest
+Radicchio,,rest
+Endive,,rest
+Frisée,,rest
+Puntarelle,,rest
+Mixed salad leaves,,rest except mustard
+Celtuce,,rest
+Asparagus,,rest
+White asparagus,,rest
+Globe artichoke,,rest
+Artichoke heart,,rest except sulphites
+Cardoon,,rest
+Fennel bulb,,rest
+Rhubarb,,rest
+Okra,,rest
+Nopal cactus,,rest
+Heart of palm,,rest except sulphites
+Sweetcorn,,rest
+Corn on the cob,,rest
+Baby corn,,rest except sulphites
+Huitlacoche,,rest except sulphites
+Green beans,,rest
+Haricots verts,,rest
+Runner beans,,rest
+Flat beans,,rest
+Yardlong beans,,rest
+Winged beans,,rest
+Broad beans,,rest
+Garden peas,,rest
+Sugar snap peas,,rest
+Mangetout,,rest
+Edamame,soy,rest
+Petai beans,,rest
+Beansprouts,,rest
+Soybean sprouts,soy,rest
+Alfalfa sprouts,,rest
+
+# Mushrooms & algae
+Button mushroom,,rest
+Chestnut mushroom,,rest
+Portobello mushroom,,rest
+Shiitake,,rest
+Dried shiitake,,rest except sulphites
+Oyster mushroom,,rest
+King oyster mushroom,,rest
+Enoki,,rest
+Shimeji,,rest
+Maitake,,rest
+Chanterelle,,rest
+Porcini,,rest
+Dried porcini,,rest except sulphites
+Morel,,rest
+Black trumpet mushroom,,rest
+Lion's mane mushroom,,rest
+Wood ear mushroom,,rest except sulphites
+Snow fungus,,rest except sulphites
+Straw mushroom,,rest except sulphites
+Nameko,,rest except sulphites
+Matsutake,,rest
+Black truffle,,rest
+White truffle,,rest
+Nori,,rest except gluten crustaceans soy sesame molluscs
+Kombu,,rest except crustaceans molluscs
+Wakame,,rest except crustaceans molluscs
+Hijiki,,rest except crustaceans molluscs
+Arame,,rest except crustaceans molluscs
+Dulse,,rest except crustaceans molluscs
+Aonori,,rest except crustaceans molluscs
+Sea grapes,,rest except crustaceans molluscs
+Irish moss,,rest except crustaceans molluscs sulphites
+Spirulina powder,,rest except crustaceans molluscs
+
+# Fresh chillies & aromatics
+Red chilli pepper,,rest
+Green chilli pepper,,rest
+Bird's eye chilli,,rest
+Jalapeño,,rest
+Serrano pepper,,rest
+Habanero,,rest
+Scotch bonnet,,rest
+Madame Jeanette chilli,,rest
+Poblano pepper,,rest
+Anaheim pepper,,rest
+Cayenne chilli,,rest
+Lombok chilli,,rest
+Ghost pepper,,rest
+Ají amarillo,,rest
+Rocoto,,rest
+Ginger,,rest
+Young ginger,,rest
+Galangal,,rest
+Fresh turmeric,,rest
+Lesser galangal,,rest
+Fingerroot,,rest
+Lemongrass,,rest
+Makrut lime leaf,,rest
+Indonesian bay leaf,,rest
+Pandan leaf,,rest
+Curry leaf,,rest
+Banana leaf,,rest
+Torch ginger flower,,rest
+Wasabi root,,rest
+
+# Fresh herbs
+Basil,,rest
+Thai basil,,rest
+Holy basil,,rest
+Lemon basil,,rest
+Flat-leaf parsley,,rest
+Curly parsley,,rest
+Coriander leaves (cilantro),,rest
+Coriander root,,rest
+Culantro,,rest
+Mint,,rest
+Vietnamese mint,,rest
+Dill,,rest
+Tarragon,,rest
+Chervil,,rest
+Rosemary,,rest
+Thyme,,rest
+Lemon thyme,,rest
+Oregano,,rest
+Marjoram,,rest
+Sage,,rest
+Savory,,rest
+Lovage,,rest
+Lemon balm,,rest
+Lemon verbena,,rest
+Hyssop,,rest
+Borage,,rest
+Shiso (perilla),,rest
+Korean perilla leaf,,rest
+Epazote,,rest
+Hoja santa,,rest
+Mitsuba,,rest
+Rice paddy herb,,rest
+Fresh bay leaf,,rest
+Fresh fenugreek leaves,,rest
+Lavender flowers,,rest
+Edible flowers,,rest except lupin
+
+# Fruit
+Apple,,rest
+Granny Smith apple,,rest
+Elstar apple,,rest
+Boskoop apple,,rest
+Pear,,rest
+Asian pear,,rest
+Quince,,rest
+Medlar,,rest
+Apricot,,rest
+Peach,,rest
+Nectarine,,rest
+Plum,,rest
+Mirabelle plum,,rest
+Sweet cherry,,rest
+Sour cherry,,rest
+Greengage,,rest
+Strawberry,,rest
+Raspberry,,rest
+Blackberry,,rest
+Blueberry,,rest
+Cranberry,,rest
+Redcurrant,,rest
+Blackcurrant,,rest
+White currant,,rest
+Gooseberry,,rest
+Lingonberry,,rest
+Cloudberry,,rest
+Bilberry,,rest
+Elderberry,,rest
+Mulberry,,rest
+Boysenberry,,rest
+Sea buckthorn berry,,rest
+Açaí pulp,,rest except soy sulphites
+Rosehip,,rest
+Physalis,,rest
+Aronia berry,,rest
+Red grapes,,rest except sulphites
+White grapes,,rest except sulphites
+Fig,,rest
+Pomegranate,,rest
+Pomegranate seeds,,rest
+Persimmon,,rest
+Kiwi,,rest
+Golden kiwi,,rest
+Banana,,rest
+Cooking banana,,rest
+Plantain,,rest
+Pineapple,,rest
+Mango,,rest
+Green mango,,rest
+Papaya,,rest
+Green papaya,,rest
+Passion fruit,,rest
+Guava,,rest
+Lychee,,rest except sulphites
+Longan,,rest except sulphites
+Rambutan,,rest
+Mangosteen,,rest
+Durian,,rest
+Jackfruit,,rest
+Young jackfruit,,rest except sulphites
+Cempedak,,rest
+Breadfruit,,rest
+Dragon fruit,,rest
+Star fruit,,rest
+Bilimbi,,rest
+Snake fruit,,rest
+Soursop,,rest
+Cherimoya,,rest
+Custard apple,,rest
+Sapodilla,,rest
+Mamey sapote,,rest
+Tamarillo,,rest
+Feijoa,,rest
+Loquat,,rest
+Kumquat,,rest
+Naranjilla,,rest
+Ackee,,rest except sulphites
+Prickly pear,,rest
+Jujube,,rest
+Water apple,,rest
+Baobab powder,,rest
+Horned melon (kiwano),,rest
+Avocado,,rest
+Olive (fresh),,rest
+Lemon,,rest
+Meyer lemon,,rest
+Lime,,rest
+Key lime,,rest
+Makrut lime,,rest
+Orange,,rest
+Blood orange,,rest
+Seville orange,,rest
+Mandarin,,rest
+Clementine,,rest
+Grapefruit,,rest
+Pomelo,,rest
+Yuzu,,rest
+Calamansi,,rest
+Sudachi,,rest
+Bergamot,,rest
+Citron,,rest
+Finger lime,,rest
+Lemon zest,,rest
+Lime zest,,rest
+Orange zest,,rest
+Watermelon,,rest
+Honeydew melon,,rest
+Cantaloupe,,rest
+Galia melon,,rest
+Piel de sapo melon,,rest
+Raisins,,rest except sulphites
+Golden raisins (sultanas),,rest except sulphites
+Dried currants,,rest except sulphites
+Dates,,rest except sulphites
+Medjool date,,rest except sulphites
+Dried fig,,rest except gluten sulphites
+Prune,,rest except sulphites
+Dried apricot,,rest except sulphites
+Dried cranberries,,rest except sulphites
+Dried cherries,,rest except sulphites
+Dried mango,,rest except sulphites
+Dried apple rings,,rest except sulphites
+Dried mulberries,,rest except sulphites
+Dried barberries,,rest except sulphites
+Dried goji berries,,rest except sulphites
+Dried jujube (red date),,rest except sulphites
+Dried persimmon,,rest except sulphites
+Dried longan,,rest except sulphites
+Candied orange peel,,rest except sulphites
+Candied citron peel,,rest except sulphites
+Candied ginger,,rest except sulphites
+Glacé cherry,,rest except sulphites
+Freeze-dried strawberries,,rest
+Dried lime,,rest
+Tamarind pulp,,rest except sulphites
+Tamarind paste,,rest except sulphites
+Asam gelugur,,rest except sulphites
+Umeboshi,,
+Preserved lemon,,rest except sulphites
+
+# Meat
+Beef mince,,rest except gluten eggs soy milk celery mustard sulphites
+Beef chuck,,rest
+Beef brisket,,rest
+Beef sirloin,,rest
+Beef ribeye,,rest
+Beef tenderloin,,rest
+Beef rump,,rest
+Beef flank steak,,rest
+Beef skirt steak,,rest
+Beef short ribs,,rest
+Beef shank,,rest
+Beef cheek,,rest
+Beef topside,,rest
+Beef silverside,,rest
+Stewing beef,,rest
+Beef blade steak,,rest
+Oxtail,,rest
+Beef tongue,,rest
+Beef tripe,,rest
+Beef liver,,rest
+Beef heart,,rest
+Beef tendon,,rest
+Beef marrow bone,,rest
+Wagyu beef,,rest
+Veal cutlet,,rest
+Veal mince,,rest except gluten eggs soy milk celery mustard sulphites
+Veal shank,,rest
+Veal sweetbreads,,rest
+Veal bones,,rest
+Pork mince,,rest except gluten eggs soy milk celery mustard sulphites
+Mixed beef and pork mince,,rest except gluten eggs soy milk celery mustard sulphites
+Pork belly,,rest
+Pork shoulder,,rest
+Pork tenderloin,,rest
+Pork loin,,rest
+Pork chop,,rest
+Pork ribs,,rest
+Pork neck,,rest
+Pork hock,,rest
+Pork cheek,,rest
+Pork leg,,rest
+Pig's trotter,,rest
+Pork liver,,rest
+Pork skin,,rest
+Pork blood,,rest
+Suckling pig,,rest
+Caul fat,,rest
+Pork back fat,,rest
+Lamb mince,,rest except gluten eggs soy milk celery mustard sulphites
+Leg of lamb,,rest
+Lamb shoulder,,rest
+Lamb chop,,rest
+Rack of lamb,,rest
+Lamb shank,,rest
+Lamb neck,,rest
+Lamb kidney,,rest
+Mutton,,rest
+Goat meat,,rest
+Horse meat,,rest
+Rabbit,,rest
+Hare,,rest
+Venison,,rest
+Wild boar,,rest
+Bison,,rest
+Kangaroo,,rest
+Reindeer,,rest
+Frog legs,,rest
+Snails,molluscs,rest except sulphites
+Whole chicken,,rest
+Chicken breast,,rest
+Chicken thigh,,rest
+Boneless chicken thigh,,rest
+Chicken drumstick,,rest
+Chicken wing,,rest
+Chicken mince,,rest except gluten eggs soy milk celery mustard sulphites
+Chicken liver,,rest
+Chicken heart,,rest
+Chicken gizzard,,rest
+Chicken feet,,rest
+Chicken carcass,,rest
+Whole duck,,rest
+Duck breast,,rest
+Duck leg,,rest
+Duck confit,,
+Turkey breast,,rest
+Whole turkey,,rest
+Turkey mince,,rest except gluten eggs soy milk celery mustard sulphites
+Goose,,rest
+Quail,,rest
+Guinea fowl,,rest
+Pheasant,,rest
+Pigeon,,rest
+Partridge,,rest
+Ostrich steak,,rest
+Foie gras,,
+Bacon,,
+Streaky bacon,,
+Smoked bacon lardons,,
+Pancetta,,
+Guanciale,,
+Cooked ham,,
+Prosciutto,,
+Serrano ham,,
+Ibérico ham,,
+Coppa,,
+Bresaola,,
+Speck,,
+Lardo,,
+Mortadella,,
+Salami,,
+Pepperoni,,
+Chorizo,,
+Mexican chorizo,,
+'Nduja,,
+Soppressata,,
+Bratwurst,,
+Merguez,,
+Italian sausage,,
+Frankfurter,,
+Rookworst,,
+Metworst,,
+Black pudding,gluten,
+White pudding,gluten,
+Boerewors,,
+Andouille,,
+Kielbasa,,
+Sucuk,,
+Pastırma,,
+Biltong,,
+Beef jerky,,
+Chinese sausage,soy,
+Cured pork belly,,
+Corned beef,,
+Pastrami,,
+Smoked beef,,
+Ossenworst,,
+Beef floss,soy,
+Pork floss,soy,
+Morcilla,,
+Haggis,gluten,
+Liverwurst,,
+Pâté,,
+
+# Fish & seafood
+Salmon fillet,fish,rest
+Smoked salmon,fish,
+Tuna steak,fish,rest
+Canned tuna in water,fish,
+Canned tuna in oil,fish,
+Cod,fish,rest
+Haddock,fish,rest
+Pollock,fish,rest
+Hake,fish,rest
+Whiting,fish,rest
+Coley,fish,rest
+Halibut,fish,rest
+Plaice,fish,rest
+Sole,fish,rest
+Turbot,fish,rest
+Brill,fish,rest
+Monkfish,fish,rest
+Skate wing,fish,rest
+Sea bass,fish,rest
+Sea bream,fish,rest
+Red snapper,fish,rest
+Grouper,fish,rest
+Mahi-mahi,fish,rest
+Swordfish,fish,rest
+Barramundi,fish,rest
+Tilapia,fish,rest
+Pangasius,fish,rest
+Catfish,fish,rest
+Milkfish,fish,rest
+Pomfret,fish,rest
+Gurami,fish,rest
+Carp,fish,rest
+Trout,fish,rest
+Smoked trout,fish,
+Arctic char,fish,rest
+Pike,fish,rest
+Zander,fish,rest
+Perch,fish,rest
+Eel,fish,rest
+Smoked eel,fish,
+Mackerel,fish,rest
+Smoked mackerel,fish,
+Horse mackerel,fish,rest
+Red mullet,fish,rest
+Gurnard,fish,rest
+John Dory,fish,rest
+Herring,fish,rest
+Soused herring,fish,
+Kipper,fish,
+Sardine,fish,rest
+Canned sardines,fish,
+Sprat,fish,rest
+Whitebait,fish,rest
+Fresh anchovy,fish,rest
+Anchovy fillet in oil,fish,
+Marinated anchovies,fish,
+Salt cod,fish,rest except sulphites
+Stockfish,fish,rest
+Dried anchovies,fish,rest except sulphites
+Dried salted fish,fish,rest except sulphites
+Bonito flakes,fish,rest
+Fish balls,fish,
+Fish cake (Thai),fish,
+Kamaboko,fish,
+Surimi crab stick,fish,
+Salmon roe,fish,
+Flying fish roe,fish,
+Mentaiko,fish,
+Caviar,fish,
+Bottarga,fish,
+Prawns,crustaceans,rest except sulphites
+Raw peeled prawns,crustaceans,rest except sulphites
+Tiger prawn,crustaceans,rest except sulphites
+Dutch brown shrimp,crustaceans,rest except sulphites
+Dried shrimp,crustaceans,rest except sulphites
+Langoustine,crustaceans,rest except sulphites
+Lobster,crustaceans,rest except sulphites
+Crayfish,crustaceans,rest except sulphites
+Crab,crustaceans,rest except sulphites
+Crab meat,crustaceans,
+Soft-shell crab,crustaceans,rest except sulphites
+Mussels,molluscs,rest except sulphites
+Clams,molluscs,rest except sulphites
+Razor clam,molluscs,rest except sulphites
+Cockles,molluscs,rest except sulphites
+Oyster,molluscs,rest except sulphites
+Scallop,molluscs,rest except sulphites
+Dried scallop,molluscs,rest except sulphites
+Abalone,molluscs,rest except sulphites
+Whelk,molluscs,rest except sulphites
+Periwinkle,molluscs,rest except sulphites
+Squid,molluscs,rest except sulphites
+Baby squid,molluscs,rest except sulphites
+Cuttlefish,molluscs,rest except sulphites
+Squid ink,molluscs,
+Octopus,molluscs,rest except sulphites
+Sea urchin roe,,
+Sea cucumber,,
+Jellyfish,,
+
+# Eggs & dairy
+Egg,eggs,rest
+Egg white,eggs,rest
+Egg yolk,eggs,rest
+Quail egg,eggs,rest
+Duck egg,eggs,rest
+Salted duck egg,eggs,rest
+Century egg,eggs,
+Whole milk,milk,rest
+Semi-skimmed milk,milk,rest
+Skimmed milk,milk,rest
+Lactose-free milk,milk,rest
+Raw milk,milk,rest
+Goat's milk,milk,rest
+Sheep's milk,milk,rest
+Buffalo milk,milk,rest
+Buttermilk,milk,rest
+Condensed milk,milk,rest
+Evaporated milk,milk,rest
+Milk powder,milk,rest except soy
+Skimmed milk powder,milk,rest except soy
+Whey powder,milk,rest except soy
+Malted milk powder,milk gluten,
+Whipping cream,milk,rest
+Double cream,milk,rest
+Single cream,milk,rest
+Cooking cream,milk,
+Clotted cream,milk,rest
+Crème fraîche,milk,rest
+Sour cream,milk,rest except gluten
+Smetana,milk,rest except gluten
+Mexican crema,milk,rest except gluten
+Kaymak,milk,rest
+Plain yoghurt,milk,rest
+Greek yoghurt,milk,rest
+Skyr,milk,rest
+Kefir,milk,rest
+Ayran,milk,rest
+Labneh,milk,rest
+Quark,milk,rest
+Hangop,milk,rest
+Unsalted butter,milk,rest
+Salted butter,milk,rest
+Clarified butter,milk,rest
+Ghee,milk,rest
+Brown butter,milk,rest
+Smen,milk,rest
+Gouda (young),milk,rest except eggs
+Gouda (aged),milk,rest except eggs
+Leiden cumin cheese,milk,rest except eggs
+Edam,milk,rest except eggs
+Boerenkaas,milk,rest except eggs
+Emmental,milk,rest except eggs
+Gruyère,milk,rest except eggs
+Comté,milk,rest except eggs
+Appenzeller,milk,rest except eggs
+Raclette cheese,milk,rest except eggs
+Fontina,milk,rest except eggs
+Taleggio,milk,rest except eggs
+Parmesan,milk,rest
+Grana Padano,milk eggs,rest
+Pecorino Romano,milk,rest except eggs
+Asiago,milk,rest except eggs
+Provolone,milk,rest except eggs
+Scamorza,milk,rest except eggs
+Mozzarella,milk,rest
+Buffalo mozzarella,milk,rest
+Burrata,milk,rest
+Stracciatella cheese,milk,rest
+Ricotta,milk,rest
+Ricotta salata,milk,rest
+Mascarpone,milk,rest
+Gorgonzola,milk,rest except gluten eggs
+Roquefort,milk,rest except gluten eggs
+Stilton,milk,rest except gluten eggs
+Danish blue cheese,milk,rest except gluten eggs
+Cheddar,milk,rest except eggs
+Red Leicester,milk,rest except eggs
+Monterey Jack,milk,rest except eggs
+Colby,milk,rest except eggs
+American cheese slice,milk,
+Cream cheese,milk,rest
+Cottage cheese,milk,rest
+Fresh goat cheese,milk,rest
+Aged goat cheese,milk,rest except eggs
+Feta,milk,rest
+Halloumi,milk,rest
+Brie,milk,rest except eggs
+Camembert,milk,rest except eggs
+Époisses,milk,rest except eggs sulphites
+Reblochon,milk,rest except eggs
+Munster,milk,rest except eggs
+Limburger,milk,rest except eggs
+Port Salut,milk,rest except eggs
+Garlic and herb cheese,milk,
+Manchego,milk,rest except eggs
+Mahón,milk,rest except eggs
+Cabrales,milk,rest except gluten eggs
+Tetilla,milk,rest except eggs
+Queijo da Serra,milk,rest except eggs
+Queso fresco,milk,rest
+Queso Oaxaca,milk,rest except eggs
+Cotija,milk,rest except eggs
+Queso blanco,milk,rest
+Paneer,milk,rest
+Akkawi,milk,rest
+Nabulsi,milk,rest
+Kashkaval,milk,rest except eggs
+Sulguni,milk,rest except eggs
+Bryndza,milk,rest except eggs
+Brunost,milk,rest
+Mysost,milk,rest
+Chhurpi,milk,rest
+
+# Plant-based proteins & milks
+Firm tofu,soy,rest
+Extra-firm tofu,soy,rest
+Silken tofu,soy,rest
+Smoked tofu,soy,
+Fried tofu puffs,soy,rest
+Aburaage,soy,rest
+Tofu skin,soy,rest
+Fermented tofu,soy,
+Stinky tofu,soy,
+Tempeh,soy,rest except gluten
+Oncom,,
+Seitan,gluten,
+Textured vegetable protein,soy,
+Natto,soy,
+Plant-based mince,,
+Okara,soy,rest
+Soy milk,soy,
+Oat milk,gluten,
+Almond milk,nuts,
+Rice milk,,
+Cashew milk,nuts,
+Coconut milk,,rest except milk sulphites
+Coconut cream,,rest except milk sulphites
+Light coconut milk,,rest except milk sulphites
+Creamed coconut block,,rest except milk sulphites
+Soy cream,soy,
+Oat cream,gluten,
+Soy yoghurt,soy,
+Coconut yoghurt,,
+Vegan butter,,
+Margarine,,
+Aquafaba,,rest except sulphites
+
+# Legumes
+Chickpeas (dried),,rest
+Chickpeas (canned),,rest except sulphites
+Black chickpeas,,rest
+Kidney beans (dried),,rest
+Kidney beans (canned),,rest except sulphites
+Black beans (dried),,rest
+Black beans (canned),,rest except sulphites
+White beans (dried),,rest
+Cannellini beans (canned),,rest except sulphites
+Haricot beans,,rest except sulphites
+Butter beans,,rest except sulphites
+Giant beans,,rest except sulphites
+Borlotti beans,,rest except sulphites
+Pinto beans,,rest except sulphites
+Brown beans,,rest except sulphites
+Grey peas,,rest except sulphites
+Black-eyed peas,,rest except sulphites
+Adzuki beans,,rest
+Mung beans,,rest
+Split mung beans,,rest
+Black gram,,rest
+Split pigeon peas,,rest
+Split chickpeas,,rest
+Pigeon peas,,rest
+Red lentils,,rest
+Green lentils,,rest
+Brown lentils,,rest
+Puy lentils,,rest
+Beluga lentils,,rest
+Green split peas,,rest
+Yellow split peas,,rest
+Soybeans,soy,rest
+Black soybeans,soy,rest
+Dried broad beans,,rest
+Lupin beans,lupin,rest except sulphites
+Flageolet beans,,rest except sulphites
+Sweetened red bean paste,,
+
+# Rice & grains
+Long-grain white rice,,rest
+Basmati rice,,rest
+Jasmine rice,,rest
+Brown rice,,rest
+Short-grain rice,,rest
+Sushi rice,,rest
+Arborio rice,,rest
+Carnaroli rice,,rest
+Vialone nano rice,,rest
+Bomba rice,,rest
+Calrose rice,,rest
+Glutinous rice,,rest
+Black glutinous rice,,rest
+Black rice,,rest
+Red rice,,rest
+Wild rice,,rest
+Parboiled rice,,rest
+Broken rice,,rest
+Puffed rice,,rest except gluten
+Flattened rice,,rest
+Toasted rice powder,,rest
+Rolled oats,gluten,rest
+Steel-cut oats,gluten,rest
+Oat bran,gluten,rest
+Pearl barley,gluten,rest
+Hulled barley,gluten,rest
+Barley groats,gluten,rest
+Bulgur,gluten,rest
+Couscous,gluten,rest
+Giant couscous,gluten,rest
+Fregola,gluten,rest
+Freekeh,gluten,rest
+Farro,gluten,rest
+Spelt grain,gluten,rest
+Wheat berries,gluten,rest
+Rye berries,gluten,rest
+Buckwheat groats,,rest
+Kasha (toasted buckwheat),,rest
+Quinoa,,rest
+Red quinoa,,rest
+Black quinoa,,rest
+Amaranth grain,,rest
+Millet,,rest
+Fonio,,rest
+Teff,,rest
+Sorghum,,rest
+Kamut,gluten,rest
+Popcorn kernels,,rest
+Hominy,,rest except sulphites
+Freeze-dried corn,,rest
+Cornflakes,gluten,
+Muesli,gluten,
+Granola,gluten,
+Tapioca pearls,,rest except sulphites
+Sago pearls,,rest except sulphites
+
+# Flours, starches & baking
+Plain flour,gluten,rest
+Bread flour,gluten,rest
+Cake flour,gluten,rest
+Pastry flour,gluten,rest
+Self-raising flour,gluten,rest
+Tipo 00 flour,gluten,rest
+Wholemeal flour,gluten,rest
+Rye flour,gluten,rest
+Spelt flour,gluten,rest
+Einkorn flour,gluten,rest
+Barley flour,gluten,rest
+Oat flour,gluten,rest
+Buckwheat flour,,rest
+Rice flour,,rest
+Glutinous rice flour,,rest
+Corn flour (fine maize flour),,rest
+Masa harina,,rest
+Polenta (cornmeal),,rest
+Chickpea flour,,rest
+Soy flour,soy,rest
+Lentil flour,,rest
+Urad flour,,rest
+Millet flour,,rest
+Sorghum flour,,rest
+Teff flour,,rest
+Quinoa flour,,rest
+Almond flour,nuts,rest
+Hazelnut flour,nuts,rest
+Coconut flour,,rest except sulphites
+Chestnut flour,,rest
+Cassava flour,,rest
+Gari,,rest
+Atta flour,gluten,rest
+Semolina,gluten,rest
+Fine semolina,gluten,rest
+Tempura flour,gluten,
+Gluten-free flour mix,,gluten
+Vital wheat gluten,gluten,rest
+Wheat bran,gluten,rest
+Wheat germ,gluten,rest
+Cornstarch,,rest
+Potato starch,,rest except sulphites
+Tapioca starch,,rest except sulphites
+Arrowroot,,rest except sulphites
+Sweet potato starch,,rest except sulphites
+Mung bean starch,,rest except sulphites
+Wheat starch,gluten,rest except sulphites
+Kudzu starch,,rest except sulphites
+Custard powder,,
+Instant yeast,,rest except gluten
+Active dry yeast,,rest except gluten
+Fresh yeast,,rest except gluten
+Sourdough starter,gluten,rest
+Baking powder,,rest except gluten
+Baking soda,,rest
+Cream of tartar,,rest except sulphites
+Ammonium bicarbonate (baker's ammonia),,rest
+Potash,,rest
+Lye water,,rest
+Food-grade lye,,rest
+Pickling lime (calcium hydroxide),,rest
+Breadcrumbs,gluten,
+Panko,gluten,
+Rusk,gluten,
+Ladyfinger,gluten eggs,
+Amaretti,eggs,
+Digestive biscuit,gluten,
+Speculaas biscuit,gluten,
+Dutch spice cake,gluten,
+Graham cracker crumbs,gluten,
+Marzipan,nuts,
+Almond paste,nuts,
+Fondant icing,,
+Meringue,eggs,
+Sprinkles,,
+Chocolate sprinkles,,
+Pearl sugar,,rest
+Edible gold leaf,,rest
+
+# Molecular & texture agents
+Gelatine sheet,,rest except fish sulphites
+Gelatine powder,,rest except fish sulphites
+Agar-agar powder,,rest
+Agar-agar strips,,rest
+Sodium alginate,,rest
+Calcium lactate,,rest
+Calcium chloride,,rest
+Calcium lactate gluconate,,rest
+Xanthan gum,,rest
+Guar gum,,rest
+Locust bean gum,,rest
+Gellan gum (low acyl),,rest
+Gellan gum (high acyl),,rest
+Iota carrageenan,,rest
+Kappa carrageenan,,rest
+Methylcellulose,,rest
+Pectin,,rest except sulphites
+NH pectin,,rest except sulphites
+Soy lecithin powder,soy,rest
+Tapioca maltodextrin,,rest
+Maltodextrin,,rest except gluten sulphites
+Isomalt,,rest
+Glucose powder,,rest except gluten sulphites
+Dextrose,,rest except gluten sulphites
+Trisodium citrate,,rest
+Citric acid,,rest
+Ascorbic acid (vitamin C powder),,rest
+Tartaric acid,,rest
+Malic acid,,rest
+Lactic acid powder,,rest
+Transglutaminase,,
+Cold-swelling modified starch,,rest except gluten sulphites
+Egg white powder,eggs,rest
+Glycerine,,rest
+Rennet,,rest except milk
+Nigari (magnesium chloride),,rest
+Curing salt (nitrite salt),,rest
+Koji (rice inoculated with Aspergillus oryzae),,rest except gluten soy
+Tempeh starter,,rest except gluten soy
+Ragi tape (fermentation starter),,
+Activated charcoal powder,,rest
+Butterfly pea flower,,rest
+
+# Pasta, noodles & doughs
+Spaghetti,gluten,rest except eggs
+Spaghettini,gluten,rest except eggs
+Linguine,gluten,rest except eggs
+Fettuccine,gluten,rest except eggs
+Tagliatelle,gluten,rest except eggs
+Pappardelle,gluten,rest except eggs
+Capellini,gluten,rest except eggs
+Bucatini,gluten,rest except eggs
+Penne,gluten,rest except eggs
+Rigatoni,gluten,rest except eggs
+Fusilli,gluten,rest except eggs
+Farfalle,gluten,rest except eggs
+Macaroni,gluten,rest except eggs
+Orecchiette,gluten,rest except eggs
+Conchiglie,gluten,rest except eggs
+Paccheri,gluten,rest except eggs
+Ziti,gluten,rest except eggs
+Cavatappi,gluten,rest except eggs
+Casarecce,gluten,rest except eggs
+Trofie,gluten,rest except eggs
+Ditalini,gluten,rest except eggs
+Orzo,gluten,rest except eggs
+Vermicelli pasta,gluten,rest except eggs
+Stelline,gluten,rest except eggs
+Lasagne sheet,gluten,rest except eggs
+Cannelloni tube,gluten,rest except eggs
+Ravioli,gluten,
+Tortellini,gluten,
+Gnocchi,gluten,
+Spätzle,gluten eggs,
+Fresh egg pasta,gluten eggs,rest
+Wholemeal pasta,gluten,rest except eggs
+Gluten-free pasta,,gluten
+Egg noodles,gluten eggs,
+Rice vermicelli,,rest
+Rice stick noodles,,rest
+Fresh wide rice noodles,,rest except gluten
+Glass noodles,,rest except sulphites
+Sweet potato noodles,,rest except sulphites
+Ramen noodles,gluten,
+Instant noodles,gluten,
+Udon,gluten,rest except eggs
+Soba,gluten,
+Somen,gluten,rest except eggs
+Shirataki,,rest
+Misua,gluten,rest except eggs
+Hokkien noodles,gluten,
+Wheat vermicelli,gluten,rest except eggs
+Kadaif,gluten,
+Rice cakes,,rest except gluten
+Rice paper wrapper,,rest except sulphites
+Wonton wrapper,gluten,
+Gyoza wrapper,gluten,
+Spring roll wrapper,gluten,
+Lumpia wrapper,gluten,
+Puff pastry sheet,gluten,
+Shortcrust pastry,gluten,
+Filo pastry sheet,gluten,
+Croissant dough,gluten,
+Pizza dough,gluten,
+Brick pastry sheet,gluten,
+
+# Bread
+White bread,gluten,
+Wholemeal bread,gluten,
+Sourdough bread,gluten,
+Rye bread,gluten,
+Pumpernickel,gluten,
+Baguette,gluten,
+Ciabatta,gluten,
+Focaccia,gluten,
+Brioche,gluten eggs milk,
+Burger bun,gluten,
+Hot dog bun,gluten,
+Bagel,gluten,
+English muffin,gluten,
+Croissant,gluten,
+Pita bread,gluten,
+Naan,gluten,
+Roti,gluten,
+Paratha,gluten,
+Puri,gluten,
+Injera,,
+Lavash,gluten,
+Flour tortilla,gluten,
+Corn tortilla,,
+Tostada,,
+Tortilla chips,,
+Crispbread,gluten,
+Matzo,gluten,
+Cracker,gluten,
+Croutons,gluten,
+Taco shell,,
+Papadum,,
+Bao bun,gluten,
+Turkish bread,gluten,
+Arepa,,
+Simit,gluten sesame,
+
+# Nuts & seeds
+Almonds,nuts,rest
+Blanched almonds,nuts,rest
+Flaked almonds,nuts,rest
+Ground almonds,nuts,rest
+Walnuts,nuts,rest
+Pecans,nuts,rest
+Hazelnuts,nuts,rest
+Cashews,nuts,rest
+Pistachios,nuts,rest
+Macadamia nuts,nuts,rest
+Brazil nuts,nuts,rest
+Pine nuts,,rest
+Peanuts,peanuts,rest
+Roasted salted peanuts,peanuts,
+Chestnuts,,rest
+Candlenut,,rest except nuts
+Ginkgo nuts,,rest except nuts
+Tiger nuts,,rest
+Kola nut,,rest except nuts
+Kluwak,,rest except nuts
+Coconut,,rest
+Desiccated coconut,,rest except sulphites
+Shredded fresh coconut,,rest
+Coconut flakes,,rest except sulphites
+Spiced toasted coconut,peanuts,
+Young coconut,,rest except sulphites
+Sesame seeds,sesame,rest
+Black sesame seeds,sesame,rest
+Sunflower seeds,,rest
+Pumpkin seeds,,rest
+Linseed (flaxseed),,rest
+Ground linseed,,rest
+Chia seeds,,rest
+Hemp seeds,,rest
+Poppy seeds,,rest
+White poppy seeds,,rest
+Egusi melon seeds,,rest
+Lotus seeds,,rest except sulphites
+Basil seeds,,rest
+Psyllium husk,,rest
+Peanut butter,peanuts,
+Crunchy peanut butter,peanuts,
+Almond butter,nuts,
+Cashew butter,nuts,
+Hazelnut paste,nuts,
+Pistachio paste,nuts,
+Tahini,sesame,rest
+Black sesame paste,sesame,
+Chinese sesame paste,sesame,
+Praline paste,nuts,
+Chocolate hazelnut spread,nuts milk soy,
+
+# Spices
+Black peppercorns,,rest
+Ground black pepper,,rest
+White peppercorns,,rest
+Ground white pepper,,rest
+Green peppercorns,,rest except sulphites
+Pink peppercorns,,rest
+Sichuan peppercorns,,rest
+Sansho pepper,,rest
+Long pepper,,rest
+Cubeb pepper,,rest
+Andaliman pepper,,rest
+Timur pepper,,rest
+Tasmanian pepperberry,,rest
+Grains of paradise,,rest
+Allspice berries,,rest
+Ground allspice,,rest
+Cumin seeds,,rest
+Ground cumin,,rest
+Black cumin seeds,,rest
+Coriander seeds,,rest
+Ground coriander,,rest
+Caraway seeds,,rest
+Fennel seeds,,rest
+Ground fennel,,rest
+Aniseed,,rest
+Star anise,,rest
+Dill seeds,,rest
+Celery seeds,celery,rest
+Mustard seeds (yellow),mustard,rest
+Mustard seeds (brown),mustard,rest
+Mustard seeds (black),mustard,rest
+Mustard powder,mustard,rest except gluten
+Fenugreek seeds,,rest
+Dried fenugreek leaves,,rest
+Nigella seeds,,rest
+Ajwain seeds,,rest
+Mahlab,,rest
+Annatto seeds,,rest
+Cinnamon stick,,rest
+Ground cinnamon,,rest
+Cassia bark,,rest
+Whole cloves,,rest
+Ground cloves,,rest
+Nutmeg,,rest
+Ground nutmeg,,rest
+Mace,,rest
+Ground mace,,rest
+Green cardamom pods,,rest
+Black cardamom pods,,rest
+Ground cardamom,,rest
+Ground ginger,,rest
+Ground turmeric,,rest
+Ground galangal,,rest
+Ground lemongrass,,rest
+Ground lesser galangal,,rest
+Saffron,,rest
+Vanilla pod,,rest
+Vanilla powder,,rest except gluten
+Liquorice root,,rest
+Liquorice powder,,rest
+Tonka bean,,rest
+Juniper berries,,rest
+Sumac,,rest
+Dried mango powder,,rest except sulphites
+Dried pomegranate seeds,,rest
+Asafoetida,,rest except gluten
+Dried dill,,rest
+Orris root,,rest
+Safflower,,rest
+Dried rose petals,,rest
+Dried orange peel,,rest except sulphites
+Dried hibiscus,,rest
+Sweet paprika,,rest
+Smoked paprika,,rest
+Hot paprika,,rest
+Cayenne pepper,,rest
+Chilli flakes,,rest
+Chilli powder,,
+Kashmiri chilli powder,,rest
+Aleppo pepper,,rest
+Urfa biber,,rest
+Espelette pepper,,rest
+Gochugaru,,rest
+Dried red chilli,,rest
+Dried ancho chilli,,rest
+Dried guajillo chilli,,rest
+Dried pasilla chilli,,rest
+Dried mulato chilli,,rest
+Dried chipotle chilli,,rest
+Dried chile de árbol,,rest
+Dried cascabel chilli,,rest
+Dried ají panca,,rest
+Dried ñora pepper,,rest
+Chipotle powder,,rest
+Dried oregano,,rest
+Mexican oregano,,rest
+Dried basil,,rest
+Dried thyme,,rest
+Dried rosemary,,rest
+Dried sage,,rest
+Dried marjoram,,rest
+Dried parsley,,rest
+Dried mint,,rest
+Dried tarragon,,rest
+Dried bay leaf,,rest
+Dried chives,,rest
+Onion powder,,rest except sulphites
+Garlic powder,,rest except sulphites
+Dried onion flakes,,rest except sulphites
+Fried onions,gluten,
+Crispy fried shallots,,
+Ground celery,celery,rest
+File powder,,rest
+Dried shrimp powder,crustaceans,rest except sulphites
+Mushroom powder,,rest
+
+# Spice blends
+Curry powder,,
+Madras curry powder,,
+Japanese curry powder,,
+Japanese curry roux,gluten,
+Garam masala,,
+Chaat masala,,
+Tandoori masala,,
+Sambar powder,,
+Panch phoron,,
+Chinese five-spice,,
+Shichimi togarashi,sesame,
+Furikake,sesame,
+Ras el hanout,,
+Baharat,,
+Za'atar,sesame,
+Dukkah,sesame nuts,
+Berbere,,
+Mitmita,,
+Advieh,,
+Khmeli suneli,,
+Hawaij,,
+Suya spice,peanuts,
+Cajun seasoning,,
+Creole seasoning,,
+Seafood seasoning,,
+Jerk seasoning,,
+Taco seasoning,,
+Adobo seasoning,,
+Chilli lime salt,,
+Italian herbs,,rest
+Herbes de Provence,,rest
+Bouquet garni,,
+Quatre épices,,
+Pumpkin pie spice,,
+Mixed spice,,
+Speculaas spice,,
+Gingerbread spice,,
+Ranch seasoning,,
+Everything bagel seasoning,sesame,
+Shawarma spice,,
+Gyros spice,,
+Nasi goreng spice mix,,
+
+# Salt & umami
+Salt,,rest
+Fine sea salt,,rest
+Coarse sea salt,,rest
+Kosher salt,,rest
+Flaky sea salt,,rest
+Smoked salt,,rest
+Himalayan pink salt,,rest
+Himalayan black salt,,rest
+Celery salt,celery,
+Garlic salt,,
+Herb salt,,
+MSG,,rest
+Potassium chloride,,rest
+Nutritional yeast,,
+Yeast extract,,
+Dashi powder,fish,
+
+# Sugars, syrups & sweet
+White sugar,,rest
+Caster sugar,,rest
+Icing sugar,,rest
+Light brown sugar,,rest
+Dark brown sugar,,rest
+White soft sugar,,rest
+Brown soft sugar,,rest
+Cane sugar,,rest
+Demerara sugar,,rest
+Muscovado sugar,,rest
+Rock sugar,,rest
+Sugar cube,,rest
+Palm sugar,,rest except sulphites
+Coconut sugar,,rest
+Jaggery,,rest except sulphites
+Piloncillo,,rest except sulphites
+Okinawan black sugar,,rest
+Jam sugar,,rest except sulphites
+Vanilla sugar,,rest
+Honey,,rest
+Acacia honey,,rest
+Maple syrup,,rest
+Agave syrup,,rest
+Golden syrup,,rest except sulphites
+Corn syrup,,rest except gluten sulphites
+Glucose syrup,,rest except gluten sulphites
+Invert sugar syrup,,rest except sulphites
+Molasses,,rest except sulphites
+Dutch syrup,,rest except gluten sulphites
+Apple syrup,,rest except sulphites
+Date syrup,,rest
+Pomegranate molasses,,rest except sulphites
+Brown rice syrup,,rest except gluten
+Malt syrup,gluten,rest
+Carob syrup,,rest
+Elderflower syrup,,rest except sulphites
+Grenadine,,rest except sulphites
+Rose syrup,,rest except sulphites
+Simple syrup,,rest
+Ginger syrup,,rest except sulphites
+Stem ginger in syrup,,rest except sulphites
+Erythritol,,rest
+Xylitol,,rest
+Stevia powder,,rest except milk
+Monk fruit sweetener,,rest except milk
+Aspartame sweetener,,rest except milk
+Dark chocolate,,
+Milk chocolate,milk,
+White chocolate,milk,
+Couverture chocolate,,
+Chocolate chips,,
+Unsweetened baking chocolate,,
+Cocoa powder,,rest
+Dutch-process cocoa powder,,rest
+Cocoa nibs,,rest
+Cocoa butter,,rest
+Mexican chocolate,,
+Caramel sauce,milk,
+Dulce de leche,milk,
+Caramel sweets,milk,
+Marshmallow,,
+Marshmallow fluff,eggs,
+Lemon curd,eggs milk,
+Strawberry jam,,rest except sulphites
+Apricot jam,,rest except sulphites
+Raspberry jam,,rest except sulphites
+Fig jam,,rest except sulphites
+Orange marmalade,,rest except sulphites
+Redcurrant jelly,,rest except sulphites
+Quince paste,,rest except sulphites
+Guava paste,,rest except sulphites
+Coconut jam,,
+Apple sauce,,rest except sulphites
+Halva,sesame,
+Turkish delight,,
+Nougat,eggs nuts,
+Vanilla ice cream,milk,
+Vanilla custard,milk,
+Pandan extract,,
+Vanilla extract,,rest
+Vanilla bean paste,,
+Almond extract,,rest except nuts
+Rose water,,rest
+Orange blossom water,,rest
+Kewra water,,rest
+Peppermint extract,,rest
+Food colouring,,
+
+# Oils & fats
+Olive oil,,rest
+Extra virgin olive oil,,rest
+Sunflower oil,,rest
+Rapeseed oil (canola),,rest
+Vegetable oil,,rest except peanuts soy
+Corn oil,,rest
+Peanut oil,peanuts,rest
+Rice bran oil,,rest
+Grapeseed oil,,rest
+Soybean oil,soy,rest
+Avocado oil,,rest
+Coconut oil,,rest
+Red palm oil,,rest
+Sesame oil,sesame,rest
+Toasted sesame oil,sesame,rest
+Walnut oil,nuts,rest
+Hazelnut oil,nuts,rest
+Pistachio oil,nuts,rest
+Linseed oil,,rest
+Pumpkin seed oil,,rest
+Mustard oil,mustard,rest
+Argan oil,,rest except nuts
+Truffle oil,,
+Chilli oil,,
+Garlic oil,,
+Annatto oil,,rest except peanuts soy
+Perilla oil,,rest
+Frying fat,,
+Lard,,rest
+Beef dripping,,rest
+Suet,,rest except gluten
+Duck fat,,rest
+Goose fat,,rest
+Schmaltz,,rest
+Vegetable shortening,,
+Cooking spray,,
+
+# Vinegars & acids
+White vinegar,,rest except sulphites
+White wine vinegar,,rest except sulphites
+Red wine vinegar,,rest except sulphites
+Apple cider vinegar,,rest except sulphites
+Balsamic vinegar,sulphites,rest
+White balsamic vinegar,sulphites,rest
+Balsamic glaze,sulphites,
+Sherry vinegar,,rest except sulphites
+Champagne vinegar,,rest except sulphites
+Rice vinegar,,rest except gluten sulphites
+Seasoned sushi vinegar,,
+Chinkiang black vinegar,gluten,
+Chinese red vinegar,,
+Malt vinegar,gluten,rest except sulphites
+Tarragon vinegar,,rest except sulphites
+Raspberry vinegar,,rest except sulphites
+Coconut vinegar,,rest except sulphites
+Cane vinegar,,rest except sulphites
+Palm vinegar,,rest except sulphites
+Ume vinegar,,rest except sulphites
+Vinegar essence,,rest
+Lemon juice,,rest except sulphites
+Lime juice,,rest except sulphites
+Yuzu juice,,rest except sulphites
+Verjuice,,rest except sulphites
+
+# Sauces & condiments
+Light soy sauce,soy gluten,
+Dark soy sauce,soy gluten,
+Japanese soy sauce,soy gluten,
+Tamari,soy,
+White soy sauce,soy gluten,
+Low-sodium soy sauce,soy gluten,
+Indonesian sweet soy sauce,soy gluten,
+Indonesian salty soy sauce,soy gluten,
+Indonesian medium soy sauce,soy gluten,
+Coconut aminos,,
+Liquid seasoning,,
+Fish sauce,fish,
+Colatura di alici,fish,
+Thai fermented fish,fish,
+Oyster sauce,molluscs,
+Vegetarian oyster sauce,soy,
+Hoisin sauce,soy,
+Plum sauce,,
+Black bean sauce,soy,
+Fermented black beans,soy,
+Doubanjiang,gluten,
+Yellow soybean paste,soy,
+Sweet bean sauce,gluten,
+XO sauce,crustaceans molluscs,
+Char siu sauce,soy,
+Teriyaki sauce,soy gluten,
+Ponzu,soy gluten,
+Tonkatsu sauce,,
+Okonomiyaki sauce,,
+Yakisoba sauce,,
+Mirin,,
+Mentsuyu (noodle soup base),soy gluten fish,
+White miso,soy,
+Red miso,soy,
+Yellow miso,soy,
+Barley miso,soy gluten,
+Shio koji,,
+Gochujang,soy,
+Doenjang,soy,
+Ssamjang,soy,
+Korean salted shrimp,crustaceans,
+Shrimp paste,crustaceans,
+Belacan,crustaceans,
+Thai shrimp paste,crustaceans,
+Petis udang,crustaceans,
+Tauco (Indonesian fermented soybeans),soy,
+Bagoong,,
+Sambal oelek,,
+Sambal bajak,,
+Sambal manis,,
+Sambal brandal,,
+Sambal terasi,crustaceans,
+Sriracha,,
+Sweet chilli sauce,,
+Hot sauce,,
+Piri-piri sauce,,
+Harissa,,
+Rose harissa,,
+Zhoug,,
+Chermoula,,
+Shatta,,
+Chipotles in adobo,,
+Salsa roja,,
+Salsa verde,,
+Pico de gallo,,
+Chimichurri,,
+Ajvar,,
+Turkish pepper paste,,
+Mole paste,,
+Achiote paste,,
+Ají amarillo paste,,
+Chilli crisp,soy,
+Pepper jelly,,
+Red curry paste,,
+Green curry paste,,
+Yellow curry paste,,
+Massaman curry paste,,
+Panang curry paste,,
+Tom yum paste,,
+Laksa paste,,
+Rendang paste,,
+Balinese spice paste,,
+Nasi goreng paste,,
+Satay sauce,peanuts,
+Tikka masala paste,,
+Tandoori paste,,
+Vindaloo paste,,
+Ginger garlic paste,,
+Mayonnaise,eggs,
+Japanese mayonnaise,eggs,
+Vegan mayonnaise,,
+Dutch fry sauce,,
+Aioli,eggs,
+Ketchup,,
+Curry ketchup,,
+Banana ketchup,,
+Dijon mustard,mustard,
+Wholegrain mustard,mustard,
+Yellow mustard,mustard,
+English mustard,mustard,
+Honey mustard,mustard,
+Groningen mustard,mustard,
+Tartare sauce,eggs,
+Remoulade,eggs,
+Cocktail sauce,,
+Horseradish sauce,,
+Prepared wasabi,,
+Worcestershire sauce,fish,
+Brown sauce,,
+Barbecue sauce,,
+Ranch dressing,milk,
+Caesar dressing,eggs fish,
+Hollandaise sauce,eggs milk,
+Béchamel sauce,milk gluten,
+Tzatziki,milk,
+Hummus,sesame,
+Baba ganoush,sesame,
+Guacamole,,
+Tapenade,,
+Basil pesto,milk,
+Red pesto,milk,
+Mango chutney,,
+Tamarind chutney,,
+Lime pickle,,
+Piccalilli,mustard,
+Cranberry sauce,,
+Mint sauce,,
+Liquid smoke,,
+Tomato paste,,rest
+Passata,,rest
+Canned chopped tomatoes,,rest
+Canned whole tomatoes,,rest
+San Marzano tomatoes (canned),,rest
+Tomato sauce,,
+Tomato juice,,rest except celery
+Tomato powder,,rest except sulphites
+Roasted red peppers (jar),,rest except sulphites
+Canned sweetcorn,,rest
+
+# Pickles, ferments & preserves
+Capers,,rest except sulphites
+Caper berries,,rest except sulphites
+Green olives,,rest except sulphites
+Black olives,,rest except sulphites
+Kalamata olives,,rest except sulphites
+Nocellara olives,,rest except sulphites
+Cornichons,,
+Dill pickle,,
+Sweet pickle,,
+Pickled onions,,
+Pickled red onion,,
+Pickled jalapeños,,
+Pickled beetroot,,
+Pickled ginger,,
+Red pickled ginger,,
+Indonesian mixed pickle,,
+Indonesian cucumber pickle,,
+Kimchi,,
+Sauerkraut,,rest except sulphites
+Curtido,,
+Takuan,,
+Preserved mustard greens,,
+Zha cai,,
+Preserved radish,,
+Tianjin preserved vegetable,,
+Giardiniera,,
+Pepperoncini,,
+Banana peppers (pickled),,
+Pickled turnip,,
+Torshi,,
+Grated horseradish (jar),,
+Fermented cassava,,rest except sulphites
+
+# Stocks & liquids
+Water,,rest
+Sparkling water,,rest
+Ice cubes,,rest
+Chicken stock,,
+Beef stock,,
+Veal stock,,
+Vegetable stock,,
+Fish stock,fish,
+Mushroom stock,,
+Dashi,fish,
+Bone broth,,
+Demi-glace,,
+Chicken stock cube,,
+Beef stock cube,,
+Vegetable stock cube,,
+Stock powder,,
+Coconut water,,rest except sulphites
+Orange juice,,rest except sulphites
+Apple juice,,rest except sulphites
+Pineapple juice,,rest except sulphites
+Grape juice,,rest except sulphites
+Cranberry juice,,rest except sulphites
+Pomegranate juice,,rest except sulphites
+Mango pulp,,rest except sulphites
+Cola,,
+Ginger beer,,
+Ginger ale,,
+Tonic water,,
+Lemonade,,
+Kombucha,,
+Coffee beans,,rest
+Ground coffee,,rest
+Instant coffee,,rest
+Espresso,,rest
+Brewed coffee,,rest
+Black tea leaves,,rest
+Earl Grey tea leaves,,rest
+Green tea leaves,,rest
+Jasmine tea leaves,,rest
+Oolong tea leaves,,rest
+Lapsang souchong,,rest
+Hojicha,,rest
+Matcha,,rest
+Rooibos,,rest
+Chamomile flowers,,rest
+Yerba mate,,rest
+
+# Wine, beer & spirits
+Dry white wine,sulphites,
+Dry red wine,sulphites,
+Rosé wine,sulphites,
+Sweet dessert wine,sulphites,
+Prosecco,sulphites,
+Champagne,sulphites,
+Port,sulphites,
+Dry sherry,sulphites,
+Sweet sherry,sulphites,
+Madeira wine,sulphites,
+Marsala,sulphites,
+Dry vermouth,sulphites,
+Sweet vermouth,sulphites,
+Sake,,
+Shaoxing wine,gluten,
+Rice cooking wine,,
+Makgeolli,,
+Lager beer,gluten,
+Wheat beer,gluten,
+Stout,gluten,
+Belgian dark ale,gluten,
+Dry cider,sulphites,
+Mead,,
+Vodka,,rest except gluten
+Gin,,rest except gluten nuts
+Jenever,,rest except gluten
+White rum,,rest except sulphites
+Dark rum,,rest except sulphites
+Whisky,,rest except gluten
+Bourbon,,rest except gluten
+Brandy,,rest except sulphites
+Cognac,,rest except sulphites
+Calvados,,rest except sulphites
+Armagnac,,rest except sulphites
+Kirsch,,rest except sulphites
+Tequila,,rest except sulphites
+Mezcal,,rest except sulphites
+Cachaça,,rest except sulphites
+Pisco,,rest except sulphites
+Grappa,,rest except sulphites
+Arrack,,
+Soju,,
+Baijiu,,rest except gluten
+Ouzo,,
+Raki,,
+Pastis,,
+Aquavit,,
+Absinthe,,
+Amaretto,,
+Orange liqueur (triple sec),,
+Coffee liqueur,,
+Irish cream liqueur,milk,
+Limoncello,,
+Advocaat,eggs,
+Crème de cassis,,
+Maraschino liqueur,,
+Hazelnut liqueur,nuts,
+Elderflower liqueur,,
+Red bitter liqueur,,
+Aromatic bitters,,
+Brandied raisins,,
+
+# Crackers, snacks & misc
+Prawn crackers,crustaceans,
+Melinjo crackers,,
+Cassava chips,,
+Potato crisps,,
+Pretzel,gluten,
+Rice crackers,,
+Pork scratchings,,
+Melinjo nuts,,rest except nuts
+Nata de coco,,
+Grass jelly,,
+Aloe vera,,rest except sulphites
+Bee pollen,,rest
+Bird's nest,,
+Unfried prawn crackers,crustaceans,
+Frozen peas,,rest
+Frozen spinach,,rest
+Frozen mixed berries,,rest
+Frozen French fries,,
+Frozen mixed vegetables,,rest except celery
+Chayote leaves,,rest
+Ice cream cone,gluten,

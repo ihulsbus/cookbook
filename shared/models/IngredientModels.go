@@ -67,13 +67,14 @@ type IngredientDTO struct {
 	GramsPerPiece *decimal.Decimal `json:"grams_per_piece,omitempty" swaggertype:"string" example:"50"`
 	CreatedAt     time.Time        `json:"created_at"`
 	UpdatedAt     time.Time        `json:"updated_at"`
-	// MissingInRecipes is only set in the list of missing values: the number of
-	// recipes that need the density or weight this ingredient does not have.
+	// MissingInRecipes is only set in the lists of missing values: the number of
+	// recipes that need the density or weight this ingredient does not have, or
+	// that use it while its allergens are unknown.
 	// It includes private recipes, so it is for admins only. Read-only.
 	MissingInRecipes *int64 `json:"missing_in_recipes,omitempty"`
 }
 
-// IngredientGap is an ingredient without a density or weight that recipes need.
+// IngredientGap is an ingredient without a value that recipes need.
 type IngredientGap struct {
 	Ingredient
 	MissingInRecipes int64

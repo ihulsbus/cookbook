@@ -18,6 +18,7 @@ import (
 type IngredientService interface {
 	FindAll(pagination models.PaginationRequest, query string) (models.PaginatedResponse[models.IngredientDTO], error)
 	FindGaps(pagination models.PaginationRequest, query string) (models.PaginatedResponse[models.IngredientDTO], error)
+	FindUnknownAllergens(pagination models.PaginationRequest, query string) (models.PaginatedResponse[models.IngredientDTO], error)
 	FindByIDs(ids []uuid.UUID) ([]models.IngredientDTO, error)
 	FindSingle(ingredientDTO models.IngredientDTO) (models.IngredientDTO, error)
 	Create(ingredientDTO models.IngredientDTO, createdBy uuid.UUID, force bool) (models.IngredientDTO, []models.IngredientDTO, error)
@@ -42,7 +43,7 @@ func NewIngredientHandlers(ingredients IngredientService, logger m.LoggerInterfa
 // ingredients whose name contains it, or with ?ids=a,b,c exactly
 // those ingredients, unpaged. Unknown IDs are left out. ?missing=true, for
 // admins only, narrows the page to ingredients without a density or weight that
-// recipes need.
+// recipes need, and ?missing=allergens to those with an unknown allergen.
 func (h IngredientHandlers) GetAll(ctx *gin.Context) {
 	ids, isBatch, err := hh.ParseIDList(ctx, "ids", hh.MaxBatchIDs)
 	if err != nil {
@@ -67,11 +68,15 @@ func (h IngredientHandlers) GetAll(ctx *gin.Context) {
 
 	find := h.ingredientService.FindAll
 	if missing, ok := ctx.GetQuery("missing"); ok {
-		if missing != "true" {
-			ctx.JSON(http.StatusBadRequest, gin.H{"error": "missing must be true, or left out"})
+		switch missing {
+		case "true":
+			find = h.ingredientService.FindGaps
+		case "allergens":
+			find = h.ingredientService.FindUnknownAllergens
+		default:
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": "missing must be true or allergens, or left out"})
 			return
 		}
-		find = h.ingredientService.FindGaps
 	}
 
 	ingredientDTO, err := find(pagination, ctx.Query("q"))

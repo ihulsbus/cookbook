@@ -694,11 +694,15 @@ func (s *IngredientServiceMock) FindGaps(pagination models.PaginationRequest, qu
 	return models.SinglePage([]models.IngredientDTO{{Name: "gap for " + query}}), nil
 }
 
+func (s *IngredientServiceMock) FindUnknownAllergens(pagination models.PaginationRequest, query string) (models.PaginatedResponse[models.IngredientDTO], error) {
+	return models.SinglePage([]models.IngredientDTO{{Name: "gap for " + query}}), nil
+}
+
 func TestIngredientGetAll_Missing(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := NewIngredientHandlers(&IngredientServiceMock{}, &LoggerInterfaceMock{})
 
-	for query, want := range map[string]int{"true": http.StatusOK, "false": http.StatusBadRequest, "": http.StatusBadRequest, "TRUE": http.StatusBadRequest} {
+	for query, want := range map[string]int{"true": http.StatusOK, "allergens": http.StatusOK, "false": http.StatusBadRequest, "": http.StatusBadRequest, "TRUE": http.StatusBadRequest} {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v2/ingredient?q=flour&missing="+query, nil)

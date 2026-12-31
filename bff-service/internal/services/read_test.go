@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"testing"
 
+	"bff-service/internal/clients"
+
 	"github.com/google/uuid"
 	hh "github.com/ihulsbus/cookbook/shared/http"
 	m "github.com/ihulsbus/cookbook/shared/models"
@@ -80,6 +82,7 @@ func TestRecipe_PartialFailure(t *testing.T) {
 		{failing: "metadata", wantWarnings: []Part{PartMetadata}},
 		{failing: "ingredients", wantWarnings: []Part{PartNames}},
 		{failing: "units", wantWarnings: []Part{PartNames}},
+		{failing: "allergens", wantWarnings: []Part{PartAllergens}},
 		{failing: "amounts", wantErr: true},
 		{failing: "instructions", wantErr: true},
 	}
@@ -162,9 +165,11 @@ func TestBrowse_Cards(t *testing.T) {
 	assert.Equal(t, RecipeCard{
 		ID: b.page.Data[0].ID, Name: "bread", CoverImageURL: "https://old", PrepTime: 30,
 		Tags: []m.TagDTO{{Name: "easy"}}, OwnerDisplayName: "Me", Visibility: m.VisibilityPrivate,
+		Allergens: m.UnknownRecipeAllergens(b.page.Data[0].ID),
 	}, got.Data[0])
 	assert.Equal(t, RecipeCard{
 		ID: b.page.Data[1].ID, Name: "soup", Tags: []m.TagDTO{}, OwnerDisplayName: "Someone", Visibility: m.VisibilityPublic,
+		Allergens: m.UnknownRecipeAllergens(b.page.Data[1].ID),
 	}, got.Data[1])
 	assert.Equal(t, int64(2), got.Pagination.Total)
 	assert.Empty(t, got.Warnings)
@@ -186,7 +191,7 @@ func TestBrowse_CallsDoNotGrowWithThePage(t *testing.T) {
 	_, err := b.reader().Browse(context.Background(), owner, BrowseQuery{})
 
 	require.NoError(t, err)
-	assert.ElementsMatch(t, []string{"list", "metadata", "images", "user"}, b.calls)
+	assert.ElementsMatch(t, []string{"list", "metadata", "images", "user", "allergens"}, b.calls)
 }
 
 func TestBrowse_Shared(t *testing.T) {
@@ -235,6 +240,7 @@ func TestBrowse_Failures(t *testing.T) {
 		{failing: "search", err: errDown, wantErr: ErrUpstream},
 		{failing: "metadata", err: errDown, wantWarnings: []Part{PartMetadata}},
 		{failing: "images", err: errDown, wantWarnings: []Part{PartImages}},
+		{failing: "allergens", err: errDown, wantWarnings: []Part{PartAllergens}},
 		{failing: "user", err: errDown, wantWarnings: []Part{PartOwners}},
 		{failing: "user", err: errNotFound, wantWarnings: []Part{}},
 	}
@@ -284,5 +290,89 @@ func TestBrowse_Filter(t *testing.T) {
 		require.NoError(t, err)
 		assert.Len(t, b.listed.IDs, hh.MaxFilterIDs)
 		assert.Equal(t, []Part{PartFilter}, parts(got.Warnings))
+	})
+}
+
+func TestAllergens(t *testing.T) {
+	t.Parallel()
+	b, me := browseBackend()
+	known := m.RecipeAllergensDTO{RecipeID: b.page.Data[0].ID, Contains: []m.ContainedAllergenDTO{{Allergen: "milk"}}}
+	b.allergens = []m.RecipeAllergensDTO{known}
+
+	page, err := b.reader().Browse(context.Background(), me, BrowseQuery{})
+	require.NoError(t, err)
+	assert.Equal(t, known, page.Data[0].Allergens)
+	assert.Equal(t, m.Allergens, page.Data[1].Allergens.Unknown, "left out by ingredient-service")
+
+	full := fullBackend()
+	full.allergens = []m.RecipeAllergensDTO{{RecipeID: full.recipe.ID}}
+	recipe, err := full.reader().Recipe(context.Background(), full.recipe.ID)
+	require.NoError(t, err)
+	assert.Equal(t, full.allergens[0], recipe.Allergens)
+
+	// Even with data next to the error, nothing may look safe.
+	full.fail["allergens"] = errDown
+	recipe, err = full.reader().Recipe(context.Background(), full.recipe.ID)
+	require.NoError(t, err)
+	assert.Equal(t, m.UnknownRecipeAllergens(full.recipe.ID), recipe.Allergens)
+}
+
+func TestBrowse_WithoutAllergens(t *testing.T) {
+	t.Parallel()
+	safe, unproven, tagged := m.NewID(), m.NewID(), m.NewID()
+	without := hh.AllergenFilter{Without: []m.Allergen{"milk"}}
+	withUnknown := hh.AllergenFilter{Without: without.Without, IncludeUnknown: true}
+
+	tests := []struct {
+		name       string
+		query      BrowseQuery
+		labelled   []uuid.UUID
+		wantListed []uuid.UUID
+	}{
+		{"only proven ones", BrowseQuery{Allergens: without}, nil, []uuid.UUID{tagged, safe}},
+		{"unknown ones on request", BrowseQuery{Allergens: withUnknown}, nil, []uuid.UUID{tagged, unproven, safe}},
+		{"together with a tag", BrowseQuery{Allergens: without, Tag: uuid.New()}, []uuid.UUID{unproven, tagged}, []uuid.UUID{tagged}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			b, me := browseBackend()
+			b.page.Pagination.Total = 2
+			b.matches, b.safe, b.possiblySafe = tt.labelled, []uuid.UUID{tagged, safe}, []uuid.UUID{tagged, unproven, safe}
+
+			page, err := b.reader().Browse(context.Background(), me, tt.query)
+
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantListed, b.listed.IDs)
+			assert.Zero(t, page.HiddenUnknown)
+		})
+	}
+
+	t.Run("fails instead of showing everything", func(t *testing.T) {
+		t.Parallel()
+		b, me := browseBackend()
+		b.fail["search safe"] = errDown
+
+		_, err := b.reader().Browse(context.Background(), me, BrowseQuery{Allergens: without})
+
+		require.ErrorIs(t, err, ErrUpstream)
+		assert.NotContains(t, b.calls, "list")
+	})
+
+	t.Run("says how many it hides when nothing is found", func(t *testing.T) {
+		t.Parallel()
+		b, me := browseBackend()
+		b.possiblySafe = []uuid.UUID{unproven, safe}
+
+		page, err := b.reader().Browse(context.Background(), me, BrowseQuery{Allergens: without, Search: "pie", Scope: m.ScopeMine})
+		require.NoError(t, err)
+		assert.Empty(t, page.Data)
+		assert.Equal(t, int64(2), page.HiddenUnknown)
+		assert.Equal(t, clients.RecipeQuery{PaginationRequest: m.PaginationRequest{Page: 1, Limit: 1}, Search: "pie", Scope: m.ScopeMine, IDs: b.possiblySafe}, b.listed)
+
+		b.fail["search possibly safe"] = errDown
+		page, err = b.reader().Browse(context.Background(), me, BrowseQuery{Allergens: without})
+		require.NoError(t, err, "it is only an explanation")
+		assert.Zero(t, page.HiddenUnknown)
 	})
 }

@@ -8,6 +8,7 @@ import (
 	rmq "github.com/ihulsbus/cookbook/shared/rabbitmq"
 	rabbitmqlib "github.com/wagslane/go-rabbitmq"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // PurgeHook hard-deletes everything a service holds for recipeID. It runs
@@ -70,7 +71,13 @@ func (p *Projector) Handle(event rmq.RecipeAccessState) error {
 		err := tx.First(&existing, "recipe_id = ?", event.RecipeID).Error
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return tx.Create(&incoming).Error
+				// Another request or event may insert it at the same moment. The
+				// newest version has to win then too.
+				return tx.Clauses(clause.OnConflict{
+					Columns:   []clause.Column{{Name: "recipe_id"}},
+					DoUpdates: clause.AssignmentColumns([]string{"owner_id", "visibility", "shares", "version", "deleted", "updated_at"}),
+					Where:     clause.Where{Exprs: []clause.Expression{gorm.Expr("recipe_accesses.version < excluded.version")}},
+				}).Create(&incoming).Error
 			}
 			return err
 		}

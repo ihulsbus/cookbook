@@ -48,6 +48,8 @@ paths:
             type: string
             format: uuid
           description: Only recipes with this tag
+        - $ref: '#/components/parameters/WithoutParam'
+        - $ref: '#/components/parameters/IncludeUnknownParam'
       responses:
         '200':
           description: OK
@@ -2882,10 +2884,12 @@ paths:
             Only ingredients without a value that recipes need: a density when
             a recipe measures them by volume, or a weight per piece when it
             counts them. They are sorted by the number of those recipes,
-            missing_in_recipes. Admins only. Any value but true is refused.
+            missing_in_recipes. With "allergens", only ingredients with an
+            unknown allergen, sorted by the number of recipes that use them.
+            Admins only. Any other value is refused.
           schema:
             type: string
-            enum: ['true']
+            enum: ['true', allergens]
       responses:
         '200':
           description: OK
@@ -3454,6 +3458,128 @@ paths:
               properties: {}
       tags:
         - image
+  '/ingredient/{IngredientID}/allergens':
+    parameters:
+      - $ref: '#/components/parameters/IngredientID'
+    get:
+      summary: Get the allergens of an ingredient
+      tags:
+        - ingredient
+      operationId: get-ingredient-allergens
+      description: The state of all 14 allergens. A new ingredient has only unknown ones.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngredientAllergens'
+        '400':
+          $ref: '#/components/responses/Bad-request'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/Not-Found'
+        '500':
+          $ref: '#/components/responses/Internal-server-error'
+    put:
+      summary: Record the allergens of an ingredient
+      tags:
+        - ingredient
+      operationId: update-ingredient-allergens
+      description: >-
+        Admins only. An allergen that is left out keeps its state. Answers
+        with all of them.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IngredientAllergens'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngredientAllergens'
+        '400':
+          $ref: '#/components/responses/Bad-request'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Insufficient-permissions'
+        '404':
+          $ref: '#/components/responses/Not-Found'
+        '500':
+          $ref: '#/components/responses/Internal-server-error'
+  /amount/allergens:
+    get:
+      summary: Get the allergens of recipes
+      tags:
+        - amount
+      operationId: get-recipe-allergens
+      description: >-
+        Follows from the ingredients of each recipe. Recipes that the caller
+        cannot read are left out.
+      parameters:
+        - name: ids
+          in: query
+          required: true
+          description: Comma-separated recipe IDs, at most 100
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, pagination]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RecipeAllergens'
+                  pagination:
+                    $ref: '#/components/schemas/PaginationMetadata'
+        '400':
+          $ref: '#/components/responses/Bad-request'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/Internal-server-error'
+  /amount/allergens/search:
+    get:
+      summary: Find recipes without allergens
+      tags:
+        - amount
+      operationId: search-recipes-without-allergens
+      description: The IDs of all matching recipes that the caller can read, newest first.
+      parameters:
+        - $ref: '#/components/parameters/WithoutParam'
+        - $ref: '#/components/parameters/IncludeUnknownParam'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [recipe_ids]
+                properties:
+                  recipe_ids:
+                    type: array
+                    items:
+                      type: string
+                      format: uuid
+        '400':
+          $ref: '#/components/responses/Bad-request'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/Internal-server-error'
   '/amount/{RecipeID}':
     parameters:
       - name: RecipeID
@@ -3693,7 +3819,7 @@ components:
       type: object
       title: FullRecipe
       description: Everything needed to show one recipe
-      required: [id, name, description, serving_count, owner_id, visibility, created_at, updated_at, source, ingredients, instructions, metadata, images, warnings, permissions]
+      required: [id, name, description, serving_count, owner_id, visibility, created_at, updated_at, source, ingredients, instructions, metadata, images, allergens, warnings, permissions]
       properties:
         id:
           type: string
@@ -3742,6 +3868,8 @@ components:
           description: Oldest first, with signed URLs
           items:
             $ref: '#/components/schemas/ImageData'
+        allergens:
+          $ref: '#/components/schemas/RecipeAllergens'
         warnings:
           type: array
           items:
@@ -3856,14 +3984,87 @@ components:
       properties:
         part:
           type: string
-          enum: [metadata, images, ingredient_names, owners, filter, users]
+          enum: [metadata, images, ingredient_names, owners, filter, users, allergens]
         message:
           type: string
+    Allergen:
+      type: string
+      title: Allergen
+      description: One of the 14 allergens of EU Regulation 1169/2011, Annex II
+      enum: [gluten, crustaceans, eggs, fish, peanuts, soy, milk, nuts, celery, mustard, sesame, sulphites, lupin, molluscs]
+    AllergenState:
+      type: string
+      title: AllergenState
+      description: Unknown means that nobody recorded it. Never show it as free.
+      enum: [contains, free, unknown]
+    IngredientAllergen:
+      type: object
+      title: IngredientAllergen
+      required: [allergen, state]
+      properties:
+        allergen:
+          $ref: '#/components/schemas/Allergen'
+        state:
+          $ref: '#/components/schemas/AllergenState'
+    IngredientAllergens:
+      type: object
+      title: IngredientAllergens
+      required: [allergens]
+      properties:
+        allergens:
+          type: array
+          items:
+            $ref: '#/components/schemas/IngredientAllergen'
+    ContainedAllergen:
+      type: object
+      title: ContainedAllergen
+      description: An allergen that a recipe contains
+      required: [allergen, optional_only, ingredient_ids]
+      properties:
+        allergen:
+          $ref: '#/components/schemas/Allergen'
+        optional_only:
+          type: boolean
+          description: Whether only optional ingredients contain it
+        ingredient_ids:
+          type: array
+          description: The ingredients that contain it
+          items:
+            type: string
+            format: uuid
+    RecipeAllergens:
+      type: object
+      title: RecipeAllergens
+      description: >-
+        What is known about the allergens of a recipe. One ingredient that
+        contains an allergen is enough for the recipe to contain it. All are
+        unknown for a recipe without ingredients, and when they could not be
+        loaded. An allergen in neither list is one that every ingredient is
+        free from, but products differ: never promise that a recipe is.
+      required: [recipe_id, contains, unknown, unknown_ingredient_ids]
+      properties:
+        recipe_id:
+          type: string
+          format: uuid
+        contains:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContainedAllergen'
+        unknown:
+          type: array
+          items:
+            $ref: '#/components/schemas/Allergen'
+        unknown_ingredient_ids:
+          type: array
+          description: The ingredients because of which allergens are unknown
+          items:
+            type: string
+            format: uuid
     RecipeCard:
       type: object
       title: RecipeCard
       description: Summary of a recipe for a grid or list
-      required: [id, name, cover_image_url, tags, prep_time, owner_display_name, visibility, shared]
+      required: [id, name, cover_image_url, tags, prep_time, owner_display_name, visibility, shared, allergens]
       properties:
         id:
           type: string
@@ -3888,6 +4089,8 @@ components:
         shared:
           type: boolean
           description: Whether someone else owns the recipe and shared it with the caller
+        allergens:
+          $ref: '#/components/schemas/RecipeAllergens'
     RecipeCardPage:
       type: object
       title: RecipeCardPage
@@ -3900,6 +4103,12 @@ components:
             $ref: '#/components/schemas/RecipeCard'
         pagination:
           $ref: '#/components/schemas/PaginationMetadata'
+        hidden_unknown:
+          type: integer
+          format: int64
+          description: >-
+            Only when no recipe was found: how many were left out because one
+            of the allergens in "without" is unknown
         warnings:
           type: array
           items:
@@ -4091,7 +4300,8 @@ components:
           description: >-
             Number of recipes that need a density or weight this ingredient
             does not have, including private ones and those in the trash.
-            Only returned by GET /ingredient?missing=true.
+            With missing=allergens, the number of recipes that use it. Only
+            returned by GET /ingredient?missing=.
     Unit:
       type: object
       examples:
@@ -4576,12 +4786,12 @@ components:
     AdminProblem:
       title: AdminProblem
       type: object
-      description: A kind of incomplete data. `missing_values` are ingredients without a density or weight that recipes need.
+      description: A kind of incomplete data. `missing_values` are ingredients without a density or weight that recipes need, `unknown_allergens` are ingredients with an unknown allergen.
       required: [kind]
       properties:
         kind:
           type: string
-          enum: [missing_values]
+          enum: [missing_values, unknown_allergens]
         count:
           type: integer
           format: int64
@@ -4596,7 +4806,8 @@ components:
           type: string
           description: >-
             name, density_g_per_ml, grams_per_piece, short_name, dimension,
-            to_base, or merged_into with the name of the entry that was kept
+            to_base, allergen_ with an Allergen after it, or merged_into with
+            the name of the entry that was kept
         old:
           type: string
         new:
@@ -5069,6 +5280,24 @@ components:
           - trash
         default: all
       description: Narrows the result to recipes the caller owns ("mine"), recipes explicitly shared with the caller directly or via a group ("shared"), every public recipe including the caller's own ("public"), every recipe the caller can read, the default behavior ("all"), or the caller's own deleted recipes that can still be restored, most recently deleted first ("trash")
+    WithoutParam:
+      name: without
+      in: query
+      required: false
+      schema:
+        type: string
+      description: >-
+        Only recipes that are free from all these allergens, comma-separated,
+        such as "gluten,milk". An unknown one is refused.
+    IncludeUnknownParam:
+      name: include_unknown
+      in: query
+      required: false
+      schema:
+        type: boolean
+      description: >-
+        With "without": also recipes of which such an allergen is unknown, but
+        never those that contain one
     CardScopeParam:
       name: scope
       in: query
