@@ -59,6 +59,8 @@ The `shared/` directory contains common libraries used across all services:
 - **oidc**: Provider-agnostic OIDC authentication (validates tokens against Authentik)
 - **rabbitmq**: RabbitMQ publisher/consumer utilities, plus a transactional
   outbox and relay for reliable event publishing
+- **startup**: Reads the configuration and connects to the database. Used by
+  notification-service; the other services still have their own copy
 - **imageclient**: Client library for image service integration
 
 ### No service calls another service at startup

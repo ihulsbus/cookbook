@@ -12,6 +12,8 @@ import (
 	"gorm.io/gorm/clause"
 )
 
+const byID = "id = ?"
+
 type DatabaseRepository struct {
 	db *gorm.DB
 }
@@ -222,7 +224,7 @@ func (r DatabaseRepository) UpsertShare(share m.RecipeShare, buildOutbox func(be
 		// Without the lock, two requests for the same share could both see it
 		// as new.
 		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").
-			First(&m.Recipe{}, "id = ?", share.RecipeID).Error
+			First(&m.Recipe{}, byID, share.RecipeID).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return errors.New("not found")
 		}
@@ -288,7 +290,7 @@ func (r DatabaseRepository) DeleteShare(recipeID uuid.UUID, targetType m.ShareTa
 // buildOutbox's event in the same transaction.
 func (r DatabaseRepository) UpdateVisibility(recipe m.Recipe, buildOutbox func(shares []m.RecipeShare) (rmq.OutboxEvent, error)) (m.Recipe, error) {
 	if err := r.db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(&m.Recipe{}).Where("id = ?", recipe.ID).Update("visibility", recipe.Visibility).Error; err != nil {
+		if err := tx.Model(&m.Recipe{}).Where(byID, recipe.ID).Update("visibility", recipe.Visibility).Error; err != nil {
 			return err
 		}
 
@@ -370,7 +372,7 @@ func (r DatabaseRepository) Restore(recipe m.Recipe, cutoff time.Time, buildOutb
 			return errors.New("not found")
 		}
 
-		if err := tx.First(&recipe, "id = ?", recipe.ID).Error; err != nil {
+		if err := tx.First(&recipe, byID, recipe.ID).Error; err != nil {
 			return err
 		}
 

@@ -11,6 +11,10 @@ import (
 	rmq "github.com/ihulsbus/cookbook/shared/rabbitmq"
 )
 
+// notFound is the text of the error for a recipe that does not exist, or that
+// the caller may not know about.
+const notFound = "not found"
+
 type RecipeRepository interface {
 	FindAll(pagination m.PaginationRequest, requesterID uuid.UUID, requesterGroups []string, scope m.RecipeListScope, filter m.RecipeFilter, sortColumn string, sortDirection string) ([]m.Recipe, int64, error)
 	FindSingle(recipe m.Recipe) (m.Recipe, error)
@@ -180,7 +184,7 @@ func (s RecipeService) FindSingle(recipeDTO m.RecipeDTO, requesterID uuid.UUID, 
 	recipe, err := s.recipe.FindSingle(recipeDTO.ConvertFromDTO())
 	if err != nil {
 		switch err.Error() {
-		case "not found":
+		case notFound:
 			return m.RecipeDTO{}, err
 		default:
 			return m.RecipeDTO{}, errors.New("internal server error")
@@ -195,7 +199,7 @@ func (s RecipeService) FindSingle(recipeDTO m.RecipeDTO, requesterID uuid.UUID, 
 			return m.RecipeDTO{}, errors.New("internal server error")
 		}
 		if !canRead(recipe, shares, requesterID, requesterGroups) {
-			return m.RecipeDTO{}, errors.New("not found")
+			return m.RecipeDTO{}, errors.New(notFound)
 		}
 		permissions = m.RecipePermissions{CanEdit: canWrite(recipe, shares, requesterID, requesterGroups)}
 	}
@@ -333,7 +337,7 @@ func (s RecipeService) Update(recipeDTO m.RecipeDTO, requesterID uuid.UUID, requ
 			return m.RecipeDTO{}, errors.New("internal server error")
 		}
 		if !canWrite(originalRecipe, shares, requesterID, requesterGroups) {
-			return m.RecipeDTO{}, errors.New("not found")
+			return m.RecipeDTO{}, errors.New(notFound)
 		}
 		recipeDTO.Visibility = originalRecipe.Visibility
 	}
@@ -387,7 +391,7 @@ func (s RecipeService) Delete(recipeDTO m.RecipeDTO, requesterID uuid.UUID) erro
 	}
 
 	if originalRecipe.OwnerID != requesterID {
-		return errors.New("not found")
+		return errors.New(notFound)
 	}
 
 	if err := s.recipe.Delete(originalRecipe, func(shares []m.RecipeShare) (rmq.OutboxEvent, error) {
@@ -410,7 +414,7 @@ func (s RecipeService) ListShares(recipeID uuid.UUID, requesterID uuid.UUID) ([]
 	}
 
 	if recipe.OwnerID != requesterID {
-		return nil, errors.New("not found")
+		return nil, errors.New(notFound)
 	}
 
 	shares, err := s.recipe.FindShares(recipeID)
@@ -432,7 +436,7 @@ func (s RecipeService) UpsertShare(recipeID uuid.UUID, requesterID uuid.UUID, sh
 	}
 
 	if recipe.OwnerID != requesterID {
-		return m.RecipeShareDTO{}, errors.New("not found")
+		return m.RecipeShareDTO{}, errors.New(notFound)
 	}
 
 	if !shareDTO.TargetType.Valid() {
@@ -463,7 +467,7 @@ func (s RecipeService) UpsertShare(recipeID uuid.UUID, requesterID uuid.UUID, sh
 		shared, err := buildSharedOutboxEntry(share, s.now(), before)
 		return []rmq.OutboxEvent{access, shared}, err
 	}); err != nil {
-		if err.Error() == "not found" {
+		if err.Error() == notFound {
 			return m.RecipeShareDTO{}, err
 		}
 		return m.RecipeShareDTO{}, errors.New("internal server error")
@@ -481,7 +485,7 @@ func (s RecipeService) DeleteShare(recipeID uuid.UUID, requesterID uuid.UUID, ta
 	}
 
 	if recipe.OwnerID != requesterID {
-		return errors.New("not found")
+		return errors.New(notFound)
 	}
 
 	if err := s.recipe.DeleteShare(recipeID, targetType, targetID, func(shares []m.RecipeShare) (rmq.OutboxEvent, error) {
@@ -501,7 +505,7 @@ func (s RecipeService) UpdateVisibility(recipeID uuid.UUID, requesterID uuid.UUI
 	}
 
 	if recipe.OwnerID != requesterID {
-		return m.RecipeDTO{}, errors.New("not found")
+		return m.RecipeDTO{}, errors.New(notFound)
 	}
 
 	if !visibility.Valid() {
@@ -559,14 +563,14 @@ func (s RecipeService) Restore(recipeID, requesterID uuid.UUID) (m.RecipeDTO, er
 
 	cutoff := s.trashCutoff()
 	if recipe.OwnerID != requesterID || recipe.DeletedAt.Time.Before(cutoff) {
-		return m.RecipeDTO{}, errors.New("not found")
+		return m.RecipeDTO{}, errors.New(notFound)
 	}
 
 	restored, err := s.recipe.Restore(recipe, cutoff, func(shares []m.RecipeShare) (rmq.OutboxEvent, error) {
 		return buildAccessOutboxEntry(recipe, s.now(), false, shares)
 	})
 	if err != nil {
-		if err.Error() == "not found" {
+		if err.Error() == notFound {
 			return m.RecipeDTO{}, err
 		}
 		return m.RecipeDTO{}, errors.New("internal server error")

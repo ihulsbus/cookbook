@@ -2,10 +2,12 @@
 package config
 
 import (
+	"context"
 	"time"
 
 	"notification-service/internal/consumer"
 	handlers "notification-service/internal/handlers/http"
+	m "notification-service/internal/models"
 	"notification-service/internal/purge"
 	repositories "notification-service/internal/repositories/database"
 	"notification-service/internal/services"
@@ -16,6 +18,7 @@ import (
 	sm "github.com/ihulsbus/cookbook/shared/models"
 	"github.com/ihulsbus/cookbook/shared/oidc"
 	rmq "github.com/ihulsbus/cookbook/shared/rabbitmq"
+	"github.com/ihulsbus/cookbook/shared/startup"
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/viper"
 	"gorm.io/gorm"
@@ -44,23 +47,22 @@ var (
 )
 
 func init() {
-	initViper()
-	initConfig()
-	initLogging()
-
-	viper.WatchConfig()
-	viper.OnConfigChange(func(e fsnotify.Event) {
-		log.Infof("config file changed: %s", e.Name)
-
-		initConfig()
-		initLogging()
-	})
-
-	initDatabase()
-	initCors()
+	file := startup.NewViper(".", "/config")
+	load(file)
+	file.OnConfigChange(func(fsnotify.Event) { load(file) })
+	file.WatchConfig()
 
 	var err error
-	OIDCModule, err = initOauth()
+	DatabaseClient, err = startup.ConnectDatabase(Configuration.Database, &m.Notification{}, &m.HouseholdMember{})
+	if err != nil {
+		Logger.Fatal(err)
+	}
+
+	Cors = startup.CORS(Configuration.Cors)
+	OIDCModule, err = oidc.NewModule(context.Background(), oidc.Config{
+		Issuer:    Configuration.Oauth.Issuer,
+		Audiences: []string{Configuration.Oauth.Audience},
+	})
 	if err != nil {
 		Logger.Fatalf("error initialising oauth: %v", err)
 	}
@@ -84,6 +86,16 @@ func init() {
 	Purger = purge.NewPurger(repository, Logger, retention())
 	HttpHandler = handlers.NewHttpHandlers(services.NewNotificationService(repository), Logger)
 	HealthHandler = healthh.NewHealthHandlers(DatabaseClient, Logger)
+}
+
+// load reads the configuration, at the start and after every change of file.
+func load(file *viper.Viper) {
+	if err := startup.ReadConfig(file, &Configuration); err != nil {
+		Logger.Fatal(err)
+	}
+	Configuration.Global.ListenPort = startup.ListenPort(Configuration.Global)
+	startup.SetLogLevel(Logger, Configuration.Global.LogLevel)
+	Logger.Info("configuration loaded")
 }
 
 func retention() time.Duration {

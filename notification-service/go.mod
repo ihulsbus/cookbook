@@ -13,6 +13,7 @@ require (
 	github.com/ihulsbus/cookbook/shared/models v0.0.1
 	github.com/ihulsbus/cookbook/shared/oidc v0.0.1
 	github.com/ihulsbus/cookbook/shared/rabbitmq v0.0.1
+	github.com/ihulsbus/cookbook/shared/startup v0.0.1
 	github.com/rabbitmq/amqp091-go v1.17.0
 	github.com/sirupsen/logrus v1.10.2
 	github.com/spf13/viper v1.21.0
@@ -91,3 +92,5 @@ replace github.com/ihulsbus/cookbook/shared/http => ../shared/http
 replace github.com/ihulsbus/cookbook/shared/models => ../shared/models
 
 replace github.com/ihulsbus/cookbook/shared/rabbitmq => ../shared/rabbitmq
+
+replace github.com/ihulsbus/cookbook/shared/startup => ../shared/startup
