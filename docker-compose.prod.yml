@@ -245,6 +245,30 @@ services:
       traefik.http.services.user_service.loadbalancer.server.port: "8080"
       traefik.http.services.user_service.loadbalancer.healthcheck.path: "/health/live"
 
+  notification-service:
+    <<: *service
+    image: ghcr.io/ihulsbus/cookbook/notification-service:${COOKBOOK_VERSION:-master}
+    container_name: notification-service
+    environment:
+      GIN_MODE: release
+      DATABASE_USERNAME: notification
+      DATABASE_DATABASE: notification
+      DATABASE_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?}
+      RABBITMQ_USERNAME: ${RABBITMQ_USER:?}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "main"
+      traefik.http.routers.notification_service.rule: "Host(`api.gourmedy.com`) && PathPrefix(`/api/v2/notification`)"
+      traefik.http.routers.notification_service.entrypoints: "websecure-public"
+      traefik.http.routers.notification_service.tls: "true"
+      traefik.http.routers.notification_service.tls.domains[0].main: "api.gourmedy.com"
+      traefik.http.services.notification_service.loadbalancer.server.port: "8080"
+      traefik.http.services.notification_service.loadbalancer.healthcheck.path: "/health/live"
+
   search-service:
     <<: *service
     image: ghcr.io/ihulsbus/cookbook/search-service:${COOKBOOK_VERSION:-master}
@@ -362,6 +386,10 @@ configs:
       changeLog:
         retentionDays: 730
 
+      # Notifications are deleted after this long, read or not.
+      notifications:
+        retentionDays: 90
+
       # Where a recipe's book is linked to; {isbn} becomes its ISBN-13.
       bookLink:
         urlTemplate: "https://libris.nl/zoek?q={isbn}"
@@ -380,6 +408,8 @@ configs:
         baseURL: http://image-service:8080/api/v2
       userService:
         baseURL: http://user-service:8080/api/v2
+      notificationService:
+        baseURL: http://notification-service:8080/api/v2
 
 networks:
   # Traefik and Postgres.

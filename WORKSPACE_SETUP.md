@@ -48,10 +48,10 @@ cookbook/
 │   ├── go.sum
 │   └── cmd/bff-service/main.go
 │
-├── notification-service/           # In development
+├── notification-service/           # Notifications
 │   ├── go.mod
 │   ├── go.sum
-│   └── cmd/main.go
+│   └── cmd/notification-service/main.go
 │
 ├── integration-tests/              # Needs Docker: go test -tags integration ./...
 │   ├── go.mod

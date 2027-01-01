@@ -1,6 +1,7 @@
 package repositories
 
 import (
+	"errors"
 	"log"
 	"os"
 	"regexp"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/google/uuid"
+	rmq "github.com/ihulsbus/cookbook/shared/rabbitmq"
 	"github.com/stretchr/testify/assert"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -99,4 +101,43 @@ func TestUpsertDisplayName(t *testing.T) {
 	err := r.UpsertDisplayName(id, "Alice")
 
 	assert.NoError(t, err)
+}
+
+func TestSaveEvents(t *testing.T) {
+	event, err := rmq.NewOutboxEntry(rmq.HouseholdMemberAddedEvent)
+	assert.NoError(t, err)
+	failed := errors.New("authentik is down")
+
+	for name, want := range map[string]error{"stored": nil, "change failed": failed} {
+		t.Run(name, func(t *testing.T) {
+			db, mock := newMockDatabase(t)
+			mock.ExpectBegin()
+			mock.ExpectQuery(regexp.QuoteMeta(`INSERT INTO "outbox_events"`)).
+				WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(uuid.New()))
+			if want == nil {
+				mock.ExpectCommit()
+			} else {
+				mock.ExpectRollback()
+			}
+
+			err := NewDatabaseRepository(db).SaveEvents(t.Context(), []rmq.OutboxEvent{event}, func() error { return want })
+
+			assert.ErrorIs(t, err, want)
+			assert.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
+}
+
+func TestSaveEvents_NoChangeWithoutEvents(t *testing.T) {
+	db, mock := newMockDatabase(t)
+	mock.ExpectBegin()
+	mock.ExpectQuery(regexp.QuoteMeta(`INSERT INTO "outbox_events"`)).WillReturnError(errors.New("disk is full"))
+	mock.ExpectRollback()
+
+	err := NewDatabaseRepository(db).SaveEvents(t.Context(), []rmq.OutboxEvent{{}}, func() error {
+		t.Error("changed Authentik")
+		return nil
+	})
+
+	assert.EqualError(t, err, "disk is full")
 }

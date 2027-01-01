@@ -522,6 +522,10 @@ func TestRecipeDelete_Err(t *testing.T) {
 	assert.EqualError(t, err, "error")
 }
 
+func twoEvents(_, _ []models.RecipeShare) ([]rmq.OutboxEvent, error) {
+	return []rmq.OutboxEvent{{EventID: uuid.New()}, {EventID: uuid.New()}}, nil
+}
+
 func TestRecipeUpsertShare_Ok(t *testing.T) {
 	db, mock := newMockDatabase(t)
 	r := NewDatabaseRepository(db)
@@ -535,6 +539,11 @@ func TestRecipeUpsertShare_Ok(t *testing.T) {
 	}
 
 	mock.ExpectBegin()
+	mock.ExpectQuery(`SELECT "id" FROM "recipes" WHERE id = \$1 .* FOR UPDATE`).
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(recipe.ID))
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "recipe_shares" WHERE recipe_id = $1`)).
+		WithArgs(recipe.ID).
+		WillReturnRows(sqlmock.NewRows([]string{"recipe_id"}))
 	mock.ExpectExec(regexp.QuoteMeta(`INSERT INTO "recipe_shares"`)).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "recipe_shares" WHERE recipe_id = $1`)).
@@ -542,10 +551,10 @@ func TestRecipeUpsertShare_Ok(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"recipe_id", "target_type", "target_id", "permission", "created_by"}).
 			AddRow(share.RecipeID, share.TargetType, share.TargetID, share.Permission, share.CreatedBy))
 	mock.ExpectQuery(regexp.QuoteMeta(`INSERT INTO "outbox_events"`)).
-		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(testOutbox.ID))
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(testOutbox.ID).AddRow(uuid.New()))
 	mock.ExpectCommit()
 
-	err := r.UpsertShare(share, noopBuildOutbox)
+	err := r.UpsertShare(share, twoEvents)
 
 	assert.NoError(t, err)
 }
@@ -563,14 +572,32 @@ func TestRecipeUpsertShare_Err(t *testing.T) {
 	}
 
 	mock.ExpectBegin()
+	mock.ExpectQuery(`SELECT "id" FROM "recipes" WHERE id = \$1 .* FOR UPDATE`).
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(recipe.ID))
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "recipe_shares" WHERE recipe_id = $1`)).
+		WithArgs(recipe.ID).
+		WillReturnRows(sqlmock.NewRows([]string{"recipe_id"}))
 	mock.ExpectExec(regexp.QuoteMeta(`INSERT INTO "recipe_shares"`)).
 		WillReturnError(errors.New("error"))
 	mock.ExpectRollback()
 
-	err := r.UpsertShare(share, noopBuildOutbox)
+	err := r.UpsertShare(share, twoEvents)
 
 	assert.Error(t, err)
 	assert.EqualError(t, err, "error")
+}
+
+func TestRecipeUpsertShare_RecipeDeleted(t *testing.T) {
+	db, mock := newMockDatabase(t)
+	r := NewDatabaseRepository(db)
+
+	mock.ExpectBegin()
+	mock.ExpectQuery(`SELECT "id" FROM "recipes"`).WillReturnRows(sqlmock.NewRows([]string{"id"}))
+	mock.ExpectRollback()
+
+	err := r.UpsertShare(models.RecipeShare{RecipeID: recipe.ID}, twoEvents)
+
+	assert.EqualError(t, err, "not found")
 }
 
 func TestRecipeDeleteShare_Ok(t *testing.T) {

@@ -20,6 +20,10 @@ import (
 // downstreamTimeout bounds each attempt of a downstream call.
 const downstreamTimeout = 5 * time.Second
 
+// defaultNotificationURL is used by a configuration from before
+// notification-service, so that the rest of the app keeps working with it.
+const defaultNotificationURL = "http://notification-service:8080/api/v2"
+
 type bffConfig struct {
 	m.Config           `mapstructure:",squash"`
 	RecipeService      m.ApiClient
@@ -28,6 +32,8 @@ type bffConfig struct {
 	MetadataService    m.ApiClient
 	ImageService       m.ApiClient
 	UserService        m.ApiClient
+	// NotificationService is defaultNotificationURL when it is not set.
+	NotificationService m.ApiClient
 }
 
 var (
@@ -37,9 +43,10 @@ var (
 	Cors       cors.Config
 	OIDCModule *oidc.Module
 
-	RecipeHandlers *handlers.RecipeHandlers
-	AdminHandlers  *handlers.AdminHandlers
-	HealthHandler  *healthh.Handlers
+	RecipeHandlers       *handlers.RecipeHandlers
+	AdminHandlers        *handlers.AdminHandlers
+	NotificationHandlers *handlers.NotificationHandlers
+	HealthHandler        *healthh.Handlers
 )
 
 func init() {
@@ -71,6 +78,11 @@ func init() {
 		if service.BaseURL == "" {
 			Logger.Fatalf("%s.baseURL is not configured", name)
 		}
+	}
+
+	if Configuration.NotificationService.BaseURL == "" {
+		Logger.Warnf("notificationService.baseURL is empty. Defaulting to %s", defaultNotificationURL)
+		Configuration.NotificationService.BaseURL = defaultNotificationURL
 	}
 
 	initCors()
@@ -112,6 +124,15 @@ func init() {
 			IngredientLog: ingredients,
 			MetadataLog:   metadata,
 			Gaps:          ingredients,
+			Users:         users,
+			Logger:        Logger,
+		},
+		Logger,
+	)
+	NotificationHandlers = handlers.NewNotificationHandlers(
+		&services.NotificationService{
+			Notifications: clients.NewNotificationClient(Configuration.NotificationService.BaseURL, newDownstreamClient()),
+			Recipes:       recipes,
 			Users:         users,
 			Logger:        Logger,
 		},

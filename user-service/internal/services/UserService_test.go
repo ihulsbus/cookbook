@@ -3,15 +3,20 @@ package services
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
+	rmq "github.com/ihulsbus/cookbook/shared/rabbitmq"
 	log "github.com/sirupsen/logrus"
 	logtest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
 
 	"user-service/internal/authentik"
 )
+
+const testHouseholdID = "0199a3c5-5a8e-7c52-9d0b-0a1f6f1f2b11"
 
 // fakeAuthentik is an in-memory AuthentikClient for tests - no network,
 // no real Authentik instance required.
@@ -110,9 +115,27 @@ func (f *fakeAuthentik) DeleteGroup(_ context.Context, pk string) error {
 	return nil
 }
 
-// fakeRepo is an in-memory UserRepository for tests.
+func (f *fakeAuthentik) ListGroups(context.Context) ([]authentik.Group, error) {
+	return slices.Collect(maps.Values(f.groups)), nil
+}
+
+// fakeRepo is an in-memory UserRepository for tests. eventsErr makes it refuse
+// to store events.
 type fakeRepo struct {
-	names map[uuid.UUID]string
+	names     map[uuid.UUID]string
+	events    []rmq.OutboxEvent
+	eventsErr error
+}
+
+func (f *fakeRepo) SaveEvents(_ context.Context, events []rmq.OutboxEvent, change func() error) error {
+	if f.eventsErr != nil {
+		return f.eventsErr
+	}
+	if err := change(); err != nil {
+		return err
+	}
+	f.events = append(f.events, events...)
+	return nil
 }
 
 func newFakeRepo() *fakeRepo {
@@ -516,14 +539,14 @@ func TestAuthentikFailuresAreLogged(t *testing.T) {
 					ak.addUser(u)
 				}
 				ak.groups["parent"] = authentik.Group{PK: "parent", Name: householdsParentGroupName}
-				ak.groups["home"] = authentik.Group{PK: "home", Name: "Home", Users: []int{1, 2},
+				ak.groups[testHouseholdID] = authentik.Group{PK: testHouseholdID, Name: "Home", Users: []int{1, 2},
 					Attributes: map[string]any{"cookbook_household": true, "owner": alice.UUID}}
 				member := alice
-				member.Groups = []string{"home"}
+				member.Groups = []string{testHouseholdID}
 				ak.addUser(member)
 				logger, hook := logtest.NewNullLogger()
 
-				err := tt.do(NewUserService(failingAuthentik{ak, call}, newFakeRepo(), logger), "home")
+				err := tt.do(NewUserService(failingAuthentik{ak, call}, newFakeRepo(), logger), testHouseholdID)
 
 				assert.EqualError(t, err, "internal server error")
 				if assert.Len(t, hook.AllEntries(), 1) {

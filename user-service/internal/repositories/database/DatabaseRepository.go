@@ -1,9 +1,11 @@
 package repositories
 
 import (
+	"context"
 	"errors"
 
 	"github.com/google/uuid"
+	rmq "github.com/ihulsbus/cookbook/shared/rabbitmq"
 	um "user-service/internal/models"
 
 	"gorm.io/gorm"
@@ -42,4 +44,19 @@ func (r DatabaseRepository) UpsertDisplayName(id uuid.UUID, displayName string) 
 		Columns:   []clause.Column{{Name: "id"}},
 		DoUpdates: clause.AssignmentColumns([]string{"display_name", "updated_at"}),
 	}).Create(&user).Error
+}
+
+// SaveEvents writes events to the outbox if change succeeds, and returns the
+// error of change if it does not. change is the update in Authentik that the
+// events are about. It runs last, so that events that cannot be stored stop it
+// from happening; only a failing commit after it can still lose them.
+func (r DatabaseRepository) SaveEvents(ctx context.Context, events []rmq.OutboxEvent, change func() error) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if len(events) > 0 {
+			if err := tx.Create(&events).Error; err != nil {
+				return err
+			}
+		}
+		return change()
+	})
 }

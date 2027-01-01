@@ -2,6 +2,7 @@ package config
 
 import (
 	"context"
+	"time"
 
 	healthh "github.com/ihulsbus/cookbook/shared/healthchecks"
 	m "github.com/ihulsbus/cookbook/shared/models"
@@ -42,6 +43,7 @@ var (
 	Cors              cors.Config
 	RabbitMQClient    *rmq.RabbitMQ
 	RabbitMQPublisher *rmq.Publisher
+	OutboxRelay       *rmq.Relay
 	AuthentikClient   *authentik.Client
 	UserService       *services.UserService
 
@@ -83,15 +85,18 @@ func init() {
 		Configuration.RabbitMQ.Host,
 		Logger,
 	)
+	if err != nil {
+		Logger.Fatalf("error connecting to RabbitMQ: %v", err)
+	}
 
-	// RabbitMQPublisher publishes household.member.added/removed directly,
-	// not through an outbox, since nothing consumes them yet and no
-	// in-flight request depends on delivery.
+	// Only used by OutboxRelay: the service layer writes its events to the
+	// outbox, so none are lost while RabbitMQ is down.
 	RabbitMQPublisher, err = rmq.NewPublisher(RabbitMQClient.Connection, "cookbook")
 	if err != nil {
 		Logger.Errorf("Error setting up RabbitMQ publisher: %v", err)
 		Logger.Fatal("Encountered fatal error. Exiting.")
 	}
+	OutboxRelay = rmq.NewRelay(DatabaseClient, RabbitMQPublisher, Logger, 2*time.Second, 50)
 
 	HealthHandler = healthh.NewHealthHandlers(DatabaseClient, Logger)
 

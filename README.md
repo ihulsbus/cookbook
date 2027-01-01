@@ -36,7 +36,7 @@ The project consists of the following microservices:
 - **metadata-service**: Manages recipe metadata (categories, tags, cuisine types, difficulty levels, preparation times)
 - **image-service**: Handles image uploads and storage with S3-compatible backends
 - **search-service**: Provides full-text search capabilities across all entities
-- **notification-service**: Handles notifications and events (in development)
+- **notification-service**: Tells people what happened to them, such as a recipe that was shared with them. Consumes events of the other services; see [Notifications](#notifications)
 - **bff-service**: Backend for the frontend. Combines the other services into one call per screen; see [Which endpoints the frontend calls](#which-endpoints-the-frontend-calls). Stateless, and always acts with the caller's own token.
 - **user-service**: Owns the identity concern - user/household lookup and self-service household management backed by the Authentik API. The only service holding Authentik API credentials.
 
@@ -187,6 +187,46 @@ consumer already at that version correctly drops the replayed row as
 stale instead of re-applying it - row counts (and the data itself) are
 unaffected either way.
 
+### Notifications
+
+notification-service turns events into one stored notification per recipient.
+It stores a type and IDs, not sentences, and no names of recipes or people. The
+BFF looks those up when someone opens the list, with that person's own access,
+so a recipe that is no longer shared with them is not named either.
+
+| Type | Event | Who gets it |
+|---|---|---|
+| `recipe_shared` | `recipe.shared` | Who can open the recipe because of this share and could not before, except the sharer. Once per recipe per 24 hours |
+| `household_joined` | `household.member.added` | The new member, unless they made the household |
+
+Notifications are deleted after `notifications.retentionDays` (90 by default).
+
+To add a type: publish an event for it, add the type and its data to
+`notification-service/internal/models`, a handler to `EventService.Handlers`,
+and its text to the frontend. Use `recipe_id` and `actor_id` in the data, and the
+BFF adds the names by itself. A client skips a type that it does not know.
+
+#### Filling the table of household members
+
+To know who is in a household, notification-service keeps a table that it fills
+from `household.member.*` events. It misses households from before it existed,
+or after its database was lost. This publishes every current membership once
+more, without notifying anyone:
+
+```bash
+user-service --republish-memberships
+```
+
+Start notification-service first: events that are published before its queue
+exists are gone. Like `--republish-access` above, this only queues the events
+for the running user-service to publish, needs the same configuration, and is
+safe to repeat. On Kubernetes, set `republishMembershipsJob.enabled=true` and a
+`republishMembershipsJob.runID` in user-service's chart. It prints:
+
+```
+republish-memberships: <households> households, <members> members queued
+```
+
 ## Technology Stack
 
 - **Language**: Go 1.27+
@@ -332,11 +372,18 @@ existing entry. Anyone may create a tag, everything else that writes is for admi
 - `GET /api/v2/search/ingredient?q={query}` - Search ingredients
 - `GET /api/v2/search/instruction?q={query}` - Search instructions
 
+#### Notifications
+Always the caller's own; someone else's is a 404.
+- `GET /api/v2/notification` - List without names (paginated), newest first, with `unread_count`
+- `POST /api/v2/notification/{id}/read` - Mark one as read
+- `POST /api/v2/notification/read-all` - Mark all as read
+
 #### Frontend (BFF)
 - `GET /api/v2/bff/recipes?page=&limit=&scope=&q=&category=&tag=` - Recipe cards for browsing. `scope` is `all` (default), `mine`, `shared` or `public`
 - `GET /api/v2/bff/recipe/{id}` - A recipe with its ingredients, instructions, metadata and images
 - `POST /api/v2/bff/recipe` - Create a whole recipe
 - `PUT /api/v2/bff/recipe/{id}` - Update a whole recipe
+- `GET /api/v2/bff/notifications` - The caller's notifications with the names of their recipes and people (paginated)
 - `GET /api/v2/bff/admin/problems` - How much shared data there is to fix, by kind (admins)
 - `GET /api/v2/bff/admin/changes?kind=&subject=&user=&from=&until=&before=` - The change logs of all services combined, newest first (admins)
 - `GET /api/v2/bff/admin/changes/users` - Everyone in those logs (admins)
@@ -351,6 +398,7 @@ frontend should call another service directly only for:
 | What | Endpoints | Why |
 |------|-----------|-----|
 | Image upload and removal | `POST /images/{EntityType}/{EntityID}`, `PUT` and `DELETE /images/{ImageID}` | Keeps large files out of the BFF. Upload after creating the recipe, with the `recipe_id` it returned. |
+| Counting and reading notifications | `GET /notification?limit=1`, `POST /notification/{id}/read` and `/notification/read-all` | The count is asked for every minute and needs no names |
 | Catalog administration | Writes on `/ingredient`, `/unit` and `/metadata/{tag,category,cuisinetype,difficultylevel,preparationtime}` | One service each, nothing to combine |
 
 These have no BFF endpoint yet, so they are still direct as well: reading those
@@ -415,7 +463,8 @@ cookbook/
 ├── image-service/          # Image storage service
 ├── search-service/         # Search service
 ├── bff-service/            # Aggregated endpoints for the frontend
-├── notification-service/   # Notification service (in development)
+├── user-service/           # Users and households
+├── notification-service/   # Notifications
 ├── shared/                 # Shared libraries and utilities
 │   ├── models/            # Common data models
 │   ├── cache/             # Caching utilities
@@ -453,11 +502,11 @@ go test -cover ./...
 go test ./...
 ```
 
-The integration tests run the real recipe, ingredient, instruction and
-metadata services against Postgres and RabbitMQ in containers
-([testcontainers](https://golang.testcontainers.org/)). They cover what unit
+The integration tests run the real recipe, ingredient, instruction, metadata,
+user and notification services against Postgres and RabbitMQ in containers
+([testcontainers](https://golang.testcontainers.org/)), and a stand-in for Authentik. They cover what unit
 tests cannot: that events reach the other services, and what those do with
-them. They need Docker and take about half a minute:
+them. They need Docker and take about a minute:
 
 ```bash
 cd integration-tests

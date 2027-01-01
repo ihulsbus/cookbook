@@ -27,12 +27,13 @@ const (
 	RecipeDeletedRoutingKey       = "recipe.deleted"
 	RecipePurgedRoutingKey        = "recipe.purged"
 	RecipeAccessChangedRoutingKey = "recipe.access.changed"
+	RecipeSharedRoutingKey        = "recipe.shared"
 
 	// Images
 	ImageUpdatedRoutingKey = "image.updated"
 	ImageDeletedRoutingKey = "image.deleted"
 
-	// Households - published by user-service; no consumer exists yet.
+	// Households - published by user-service.
 	HouseholdMemberAddedRoutingKey   = "household.member.added"
 	HouseholdMemberRemovedRoutingKey = "household.member.removed"
 )
@@ -67,6 +68,12 @@ var (
 		Name:          "RecipeAccessChanged",
 		RoutingKey:    RecipeAccessChangedRoutingKey,
 		Payload:       RecipeAccessState{},
+		SchemaVersion: CurrentSchemaVersion,
+	}
+	RecipeSharedEvent = Event{
+		Name:          "RecipeShared",
+		RoutingKey:    RecipeSharedRoutingKey,
+		Payload:       RecipeSharedPayload{},
 		SchemaVersion: CurrentSchemaVersion,
 	}
 	RecipePurgedEvent = Event{
@@ -157,6 +164,20 @@ type RecipeAccessState struct {
 	Deleted    bool         `json:"deleted"`
 }
 
+// RecipeSharedPayload is the body for recipe.shared: a recipe got a share it
+// did not have yet. Every share also gives a recipe.access.changed, which says
+// who has access now; this event says what happened, to tell people about it.
+type RecipeSharedPayload struct {
+	RecipeID   uuid.UUID `json:"recipe_id"`
+	TargetType string    `json:"target_type" example:"user"` // "user" | "group"
+	TargetID   string    `json:"target_id"`
+	SharedBy   uuid.UUID `json:"shared_by"`
+	SharedAt   time.Time `json:"shared_at"`
+	// SharesBefore are the shares the recipe already had, to tell who could
+	// open it before.
+	SharesBefore []ShareEntry `json:"shares_before"`
+}
+
 // RecipePurgedPayload is published once a trashed recipe's retention
 // window has passed and its row is hard-deleted. Consumers must
 // hard-delete everything they hold for RecipeID, and treat a repeat
@@ -177,6 +198,16 @@ type ImagePayload struct {
 // HouseholdMemberPayload is the body for household.member.added/removed,
 // published by user-service whenever household membership changes.
 type HouseholdMemberPayload struct {
-	HouseholdID uuid.UUID `json:"household_id"`
-	UserID      uuid.UUID `json:"user_id"`
+	HouseholdID   uuid.UUID `json:"household_id"`
+	HouseholdName string    `json:"household_name"`
+	UserID        uuid.UUID `json:"user_id"`
+	// ChangedBy is who added or removed UserID, which can be UserID itself.
+	// It is uuid.Nil in a replay.
+	ChangedBy uuid.UUID `json:"changed_by"`
+	// Version is when it happened. Consumers drop an event about the same
+	// household and user that is not newer than the last one they applied.
+	Version int64 `json:"version"`
+	// Replay marks an existing membership that is sent again to fill a
+	// consumer's table. Nothing happened, so nobody should hear about it.
+	Replay bool `json:"replay,omitempty"`
 }

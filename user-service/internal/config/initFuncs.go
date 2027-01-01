@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-contrib/cors"
 	"github.com/ihulsbus/cookbook/shared/oidc"
+	rmq "github.com/ihulsbus/cookbook/shared/rabbitmq"
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/viper"
 	"gorm.io/driver/postgres"
@@ -94,6 +95,9 @@ func initDatabase() {
 		&um.HouseholdMember{},
 	); err != nil {
 		Logger.Fatalf("Error while automigrating database: %s", err.Error())
+	}
+	if err := rmq.AutoMigrateOutbox(DatabaseClient); err != nil {
+		Logger.Fatalf("Error while automigrating outbox table: %s", err.Error())
 	}
 
 	Logger.Info("connected!")

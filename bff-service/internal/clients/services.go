@@ -2,11 +2,13 @@ package clients
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/ihulsbus/cookbook/shared/changelog"
@@ -268,6 +270,39 @@ func (c *UserClient) DisplayName(ctx context.Context, id uuid.UUID) (string, err
 	}
 	err := c.call(ctx, http.MethodGet, "/user/users/"+id.String(), nil, nil, &user)
 	return user.DisplayName, err
+}
+
+// Notification is one of the caller's notifications.
+type Notification struct {
+	ID   uuid.UUID `json:"id"`
+	Type string    `json:"type"`
+	// Data holds the IDs of what it is about; which ones depends on Type.
+	Data      json.RawMessage `json:"data"`
+	CreatedAt time.Time       `json:"created_at"`
+	ReadAt    *time.Time      `json:"read_at"`
+}
+
+// NotificationPage is one page of the caller's notifications, newest first.
+type NotificationPage struct {
+	m.PaginatedResponse[Notification]
+	UnreadCount int64 `json:"unread_count"`
+}
+
+// NotificationClient calls notification-service.
+type NotificationClient struct{ service }
+
+// NewNotificationClient builds a NotificationClient.
+func NewNotificationClient(baseURL string, doer HTTPDoer) *NotificationClient {
+	return &NotificationClient{newService("notification-service", baseURL, doer)}
+}
+
+// Notifications fetches one page of the caller's notifications.
+func (c *NotificationClient) Notifications(ctx context.Context, pagination m.PaginationRequest) (NotificationPage, error) {
+	query := url.Values{"page": {strconv.Itoa(pagination.Page)}, "limit": {strconv.Itoa(pagination.Limit)}}
+
+	var page NotificationPage
+	err := c.call(ctx, http.MethodGet, "/notification", query, nil, &page)
+	return page, err
 }
 
 // ignoreNotFound turns a 404 into success, for services that answer 404 when

@@ -41,3 +41,6 @@ imageService:
 
 userService:
   baseURL: http://user-service:8080/api/v2
+
+notificationService:
+  baseURL: http://notification-service:8080/api/v2
