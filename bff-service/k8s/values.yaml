@@ -158,3 +158,6 @@ config:
 
       userService:
         baseURL: http://user-service/api/v2
+
+      notificationService:
+        baseURL: http://notification-service/api/v2

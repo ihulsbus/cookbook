@@ -19,5 +19,6 @@ use (
 	./shared/models
 	./shared/oidc
 	./shared/rabbitmq
+	./shared/startup
 	./user-service
 )

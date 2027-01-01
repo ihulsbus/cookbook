@@ -2,6 +2,7 @@ package services
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -10,6 +11,10 @@ import (
 	rmq "github.com/ihulsbus/cookbook/shared/rabbitmq"
 )
 
+// notFound is the text of the error for a recipe that does not exist, or that
+// the caller may not know about.
+const notFound = "not found"
+
 type RecipeRepository interface {
 	FindAll(pagination m.PaginationRequest, requesterID uuid.UUID, requesterGroups []string, scope m.RecipeListScope, filter m.RecipeFilter, sortColumn string, sortDirection string) ([]m.Recipe, int64, error)
 	FindSingle(recipe m.Recipe) (m.Recipe, error)
@@ -17,7 +22,7 @@ type RecipeRepository interface {
 	Create(recipe m.Recipe, outbox rmq.OutboxEvent) (m.Recipe, error)
 	Update(recipe m.Recipe, buildOutbox func(shares []m.RecipeShare) (rmq.OutboxEvent, error)) (m.Recipe, error)
 	Delete(recipe m.Recipe, buildOutbox func(shares []m.RecipeShare) (rmq.OutboxEvent, error)) error
-	UpsertShare(share m.RecipeShare, buildOutbox func(shares []m.RecipeShare) (rmq.OutboxEvent, error)) error
+	UpsertShare(share m.RecipeShare, buildOutbox func(before, after []m.RecipeShare) ([]rmq.OutboxEvent, error)) error
 	DeleteShare(recipeID uuid.UUID, targetType m.ShareTargetType, targetID string, buildOutbox func(shares []m.RecipeShare) (rmq.OutboxEvent, error)) error
 	UpdateVisibility(recipe m.Recipe, buildOutbox func(shares []m.RecipeShare) (rmq.OutboxEvent, error)) (m.Recipe, error)
 	FindAllTrashed(pagination m.PaginationRequest, ownerID uuid.UUID, cutoff time.Time, filter m.RecipeFilter, sortColumn, sortDirection string) ([]m.Recipe, int64, error)
@@ -179,7 +184,7 @@ func (s RecipeService) FindSingle(recipeDTO m.RecipeDTO, requesterID uuid.UUID, 
 	recipe, err := s.recipe.FindSingle(recipeDTO.ConvertFromDTO())
 	if err != nil {
 		switch err.Error() {
-		case "not found":
+		case notFound:
 			return m.RecipeDTO{}, err
 		default:
 			return m.RecipeDTO{}, errors.New("internal server error")
@@ -194,7 +199,7 @@ func (s RecipeService) FindSingle(recipeDTO m.RecipeDTO, requesterID uuid.UUID, 
 			return m.RecipeDTO{}, errors.New("internal server error")
 		}
 		if !canRead(recipe, shares, requesterID, requesterGroups) {
-			return m.RecipeDTO{}, errors.New("not found")
+			return m.RecipeDTO{}, errors.New(notFound)
 		}
 		permissions = m.RecipePermissions{CanEdit: canWrite(recipe, shares, requesterID, requesterGroups)}
 	}
@@ -332,7 +337,7 @@ func (s RecipeService) Update(recipeDTO m.RecipeDTO, requesterID uuid.UUID, requ
 			return m.RecipeDTO{}, errors.New("internal server error")
 		}
 		if !canWrite(originalRecipe, shares, requesterID, requesterGroups) {
-			return m.RecipeDTO{}, errors.New("not found")
+			return m.RecipeDTO{}, errors.New(notFound)
 		}
 		recipeDTO.Visibility = originalRecipe.Visibility
 	}
@@ -386,7 +391,7 @@ func (s RecipeService) Delete(recipeDTO m.RecipeDTO, requesterID uuid.UUID) erro
 	}
 
 	if originalRecipe.OwnerID != requesterID {
-		return errors.New("not found")
+		return errors.New(notFound)
 	}
 
 	if err := s.recipe.Delete(originalRecipe, func(shares []m.RecipeShare) (rmq.OutboxEvent, error) {
@@ -409,7 +414,7 @@ func (s RecipeService) ListShares(recipeID uuid.UUID, requesterID uuid.UUID) ([]
 	}
 
 	if recipe.OwnerID != requesterID {
-		return nil, errors.New("not found")
+		return nil, errors.New(notFound)
 	}
 
 	shares, err := s.recipe.FindShares(recipeID)
@@ -423,6 +428,7 @@ func (s RecipeService) ListShares(recipeID uuid.UUID, requesterID uuid.UUID) ([]
 // UpsertShare creates or updates one explicit share on a recipe. Owner
 // only; a write share does not grant re-sharing, so a write-share holder
 // gets the same "not found" as anyone else here, not a permission error.
+// A new share, unlike a changed permission, also publishes recipe.shared.
 func (s RecipeService) UpsertShare(recipeID uuid.UUID, requesterID uuid.UUID, shareDTO m.RecipeShareDTO) (m.RecipeShareDTO, error) {
 	recipe, err := s.recipe.FindSingle(m.Recipe{ID: recipeID})
 	if err != nil {
@@ -430,7 +436,7 @@ func (s RecipeService) UpsertShare(recipeID uuid.UUID, requesterID uuid.UUID, sh
 	}
 
 	if recipe.OwnerID != requesterID {
-		return m.RecipeShareDTO{}, errors.New("not found")
+		return m.RecipeShareDTO{}, errors.New(notFound)
 	}
 
 	if !shareDTO.TargetType.Valid() {
@@ -453,9 +459,17 @@ func (s RecipeService) UpsertShare(recipeID uuid.UUID, requesterID uuid.UUID, sh
 
 	share := shareDTO.ConvertFromDTO(recipeID, requesterID)
 
-	if err := s.recipe.UpsertShare(share, func(shares []m.RecipeShare) (rmq.OutboxEvent, error) {
-		return buildAccessOutboxEntry(recipe, time.Now(), false, shares)
+	if err := s.recipe.UpsertShare(share, func(before, after []m.RecipeShare) ([]rmq.OutboxEvent, error) {
+		access, err := buildAccessOutboxEntry(recipe, time.Now(), false, after)
+		if err != nil || hasShare(before, share) {
+			return []rmq.OutboxEvent{access}, err
+		}
+		shared, err := buildSharedOutboxEntry(share, s.now(), before)
+		return []rmq.OutboxEvent{access, shared}, err
 	}); err != nil {
+		if err.Error() == notFound {
+			return m.RecipeShareDTO{}, err
+		}
 		return m.RecipeShareDTO{}, errors.New("internal server error")
 	}
 
@@ -471,7 +485,7 @@ func (s RecipeService) DeleteShare(recipeID uuid.UUID, requesterID uuid.UUID, ta
 	}
 
 	if recipe.OwnerID != requesterID {
-		return errors.New("not found")
+		return errors.New(notFound)
 	}
 
 	if err := s.recipe.DeleteShare(recipeID, targetType, targetID, func(shares []m.RecipeShare) (rmq.OutboxEvent, error) {
@@ -491,7 +505,7 @@ func (s RecipeService) UpdateVisibility(recipeID uuid.UUID, requesterID uuid.UUI
 	}
 
 	if recipe.OwnerID != requesterID {
-		return m.RecipeDTO{}, errors.New("not found")
+		return m.RecipeDTO{}, errors.New(notFound)
 	}
 
 	if !visibility.Valid() {
@@ -549,14 +563,14 @@ func (s RecipeService) Restore(recipeID, requesterID uuid.UUID) (m.RecipeDTO, er
 
 	cutoff := s.trashCutoff()
 	if recipe.OwnerID != requesterID || recipe.DeletedAt.Time.Before(cutoff) {
-		return m.RecipeDTO{}, errors.New("not found")
+		return m.RecipeDTO{}, errors.New(notFound)
 	}
 
 	restored, err := s.recipe.Restore(recipe, cutoff, func(shares []m.RecipeShare) (rmq.OutboxEvent, error) {
 		return buildAccessOutboxEntry(recipe, s.now(), false, shares)
 	})
 	if err != nil {
-		if err.Error() == "not found" {
+		if err.Error() == notFound {
 			return m.RecipeDTO{}, err
 		}
 		return m.RecipeDTO{}, errors.New("internal server error")
@@ -574,6 +588,13 @@ func (s RecipeService) PurgeExpired(cutoff time.Time, limit int) (int, error) {
 		event := rmq.RecipePurgedEvent
 		event.Payload = rmq.RecipePurgedPayload{RecipeID: recipe.ID, PurgedAt: purgedAt}
 		return rmq.NewOutboxEntry(event)
+	})
+}
+
+// hasShare reports whether shares has one for the same target as share.
+func hasShare(shares []m.RecipeShare, share m.RecipeShare) bool {
+	return slices.ContainsFunc(shares, func(other m.RecipeShare) bool {
+		return other.TargetType == share.TargetType && other.TargetID == share.TargetID
 	})
 }
 
@@ -628,6 +649,22 @@ func buildAccessOutboxEntry(recipe m.Recipe, version time.Time, deleted bool, sh
 		Shares:     toShareEntries(shares),
 		Version:    version.UnixNano(),
 		Deleted:    deleted,
+	}
+
+	return rmq.NewOutboxEntry(event)
+}
+
+// buildSharedOutboxEntry returns the recipe.shared event for a new share.
+// before are the shares the recipe already had.
+func buildSharedOutboxEntry(share m.RecipeShare, sharedAt time.Time, before []m.RecipeShare) (rmq.OutboxEvent, error) {
+	event := rmq.RecipeSharedEvent
+	event.Payload = rmq.RecipeSharedPayload{
+		RecipeID:     share.RecipeID,
+		TargetType:   string(share.TargetType),
+		TargetID:     share.TargetID,
+		SharedBy:     share.CreatedBy,
+		SharedAt:     sharedAt,
+		SharesBefore: toShareEntries(before),
 	}
 
 	return rmq.NewOutboxEntry(event)

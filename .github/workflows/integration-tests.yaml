@@ -10,6 +10,8 @@ on:
     - 'ingredient-service/**'
     - 'instruction-service/**'
     - 'metadata-service/**'
+    - 'notification-service/**'
+    - 'user-service/**'
     - 'shared/**'
     - 'integration-tests/**'
     - 'init-db.sh'

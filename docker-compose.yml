@@ -312,6 +312,27 @@ services:
     networks:
       - cookbook-network
 
+  notification-service:
+    image: ghcr.io/ihulsbus/cookbook/notification-service:master
+    platform: linux/amd64
+    container_name: notification-service
+    volumes:
+      - ./docker/config/notification-service/${CONFIG_FILE:-config.yaml.example}:/config/config.yaml:ro
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.notification-service.rule: "PathPrefix(`/api/v2/notification`)"
+      traefik.http.services.notification-service.loadbalancer.server.port: "8080"
+      traefik.http.services.notification-service.loadbalancer.healthcheck.path: "/health/live"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      authentik:
+        condition: service_healthy
+    networks:
+      - cookbook-network
+
   # Stateless: calls the other services on demand, so at startup it only needs Authentik.
   bff-service:
     image: ghcr.io/ihulsbus/cookbook/bff-service:master

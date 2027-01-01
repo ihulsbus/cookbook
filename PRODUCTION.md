@@ -101,15 +101,20 @@ pictures would seem to be gone.
    docker compose down
    docker exec <postgres> pg_dumpall -U <admin> > backup-before-upgrade.sql
    ```
-3. Prepare the databases. `owner` becomes the owner of every existing recipe
-   and ingredient. It is the UUID of your user in Authentik: the `uuid` field at
+3. Prepare the databases. The last command makes the one for notifications, with
+   `NOTIFICATION_DB_PASSWORD` from `.env`. `owner` becomes the owner of every
+   existing recipe and ingredient. It is the UUID of your user in Authentik: the `uuid` field at
    `https://auth.gourmedy.com/api/v3/core/users/?username=<you>`.
    `users_password` is `USERS_DB_PASSWORD` from `.env`.
    ```bash
    docker exec -i <postgres> psql -U <admin> -d postgres \
      -v owner=<uuid> -v users_password=<password> < upgrade-from-v2.sql
+   docker exec -i <postgres> psql -U <admin> -d postgres <<'SQL'
+   CREATE USER notification WITH PASSWORD '<password>';
+   CREATE DATABASE notification OWNER notification;
+   SQL
    ```
-   It stops with an explanation if ingredients have to be merged or a unit is
+   The first one stops with an explanation if ingredients have to be merged or a unit is
    unknown. Fix that and run it again.
 4. Replace the compose file and start:
    ```bash
@@ -121,6 +126,10 @@ pictures would seem to be gone.
    ingredients, instructions and pictures stay hidden:
    ```bash
    docker compose run --rm recipe-service --republish-access
+   ```
+   And tell notification-service who is in which household:
+   ```bash
+   docker compose run --rm user-service --republish-memberships
    ```
 
 Existing recipes are private to their owner afterwards; before, everyone could
@@ -136,7 +145,7 @@ Without a login, every service answers 401. A 404 means that Traefik does not
 see it or that it is down, 502 or 503 that it is starting:
 
 ```bash
-for path in recipe metadata/tag ingredient instruction/search images/search user/me/households bff/recipes; do
+for path in recipe metadata/tag ingredient instruction/search images/search user/me/households notification bff/recipes; do
   curl -s -o /dev/null -w "%{http_code} $path\n" "https://api.gourmedy.com/api/v2/$path"
 done
 docker compose logs --tail 20 recipe-service
@@ -177,6 +186,30 @@ curl -s -o /dev/null -w "%{http_code}\n" https://gourmedy.com/app/home
    both:
    ```bash
    docker compose pull && docker compose up -d
+   ```
+
+## Adding notifications to a running installation
+
+1. Make the database. Add `NOTIFICATION_DB_PASSWORD` to `.env`, with a new
+   password from `openssl rand -hex 24`, and use the same one here:
+   ```bash
+   docker exec -i <postgres> psql -U <admin> -d postgres <<'SQL'
+   CREATE USER notification WITH PASSWORD '<password>';
+   CREATE DATABASE notification OWNER notification;
+   SQL
+   ```
+   The backups below are of all databases, so they include this one.
+2. Replace the compose file on the server, and start. The image is a new package
+   on GitHub, which can start out private: see step 1 above.
+   ```bash
+   docker compose pull && docker compose up -d
+   ```
+3. Once notification-service runs, tell it who is in which household. Without
+   this, sharing a recipe with an existing household notifies nobody. This
+   itself notifies nobody either, and can be repeated:
+   ```bash
+   docker compose logs --tail 5 notification-service
+   docker compose run --rm user-service --republish-memberships
    ```
 
 ## Updating

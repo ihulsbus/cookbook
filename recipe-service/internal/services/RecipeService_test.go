@@ -152,8 +152,10 @@ func (RecipeRepositoryMock) Delete(recipeInput m.Recipe, buildOutbox func(shares
 	}
 }
 
-func (RecipeRepositoryMock) UpsertShare(share m.RecipeShare, buildOutbox func(shares []m.RecipeShare) (rmq.OutboxEvent, error)) error {
+func (RecipeRepositoryMock) UpsertShare(share m.RecipeShare, buildOutbox func(before, after []m.RecipeShare) ([]rmq.OutboxEvent, error)) error {
 	switch share.TargetID {
+	case "notfound":
+		return errors.New("not found")
 	case "repoerror":
 		return errors.New("repo error")
 	default:

@@ -27,6 +27,8 @@ const (
 type issuer struct {
 	server *httptest.Server
 	key    *rsa.PrivateKey
+	// directory is on the same host, where user-service looks for it.
+	directory *directory
 }
 
 func newIssuer() (*issuer, error) {
@@ -35,8 +37,9 @@ func newIssuer() (*issuer, error) {
 		return nil, err
 	}
 
-	i := &issuer{key: key}
+	i := &issuer{key: key, directory: newDirectory()}
 	mux := http.NewServeMux()
+	i.directory.register(mux)
 	mux.HandleFunc("/.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, map[string]string{"issuer": i.url(), "jwks_uri": i.url() + "/jwks"})
 	})
@@ -69,7 +72,7 @@ type user struct {
 func (i *issuer) newUser(t *testing.T, groups ...string) user {
 	t.Helper()
 
-	id := uuid.New()
+	id := i.directory.addUser()
 	token := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{
 		"iss":    i.url(),
 		"aud":    audience,

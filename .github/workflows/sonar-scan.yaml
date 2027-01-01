@@ -10,6 +10,7 @@ on:
       - 'ingredient-service/**'
       - 'instruction-service/**'
       - 'metadata-service/**'
+      - 'notification-service/**'
       - 'recipe-service/**'
       - 'search-service/**'
       - 'user-service/**'

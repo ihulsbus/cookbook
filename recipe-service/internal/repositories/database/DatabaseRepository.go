@@ -12,6 +12,8 @@ import (
 	"gorm.io/gorm/clause"
 )
 
+const byID = "id = ?"
+
 type DatabaseRepository struct {
 	db *gorm.DB
 }
@@ -214,9 +216,27 @@ func (r DatabaseRepository) Delete(recipe m.Recipe, buildOutbox func(shares []m.
 
 // UpsertShare creates share, or - if a row already exists for the same
 // (RecipeID, TargetType, TargetID) - updates its Permission, and writes
-// buildOutbox's event in the same transaction.
-func (r DatabaseRepository) UpsertShare(share m.RecipeShare, buildOutbox func(shares []m.RecipeShare) (rmq.OutboxEvent, error)) error {
+// buildOutbox's events in the same transaction. buildOutbox gets the recipe's
+// shares from before and after the change. Returns "not found" if the recipe
+// was deleted in the meantime.
+func (r DatabaseRepository) UpsertShare(share m.RecipeShare, buildOutbox func(before, after []m.RecipeShare) ([]rmq.OutboxEvent, error)) error {
 	return r.db.Transaction(func(tx *gorm.DB) error {
+		// Without the lock, two requests for the same share could both see it
+		// as new.
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").
+			First(&m.Recipe{}, byID, share.RecipeID).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return errors.New("not found")
+		}
+		if err != nil {
+			return err
+		}
+
+		var before []m.RecipeShare
+		if err := tx.Where("recipe_id = ?", share.RecipeID).Find(&before).Error; err != nil {
+			return err
+		}
+
 		if err := tx.Clauses(clause.OnConflict{
 			Columns:   []clause.Column{{Name: "recipe_id"}, {Name: "target_type"}, {Name: "target_id"}},
 			DoUpdates: clause.AssignmentColumns([]string{"permission"}),
@@ -224,12 +244,12 @@ func (r DatabaseRepository) UpsertShare(share m.RecipeShare, buildOutbox func(sh
 			return err
 		}
 
-		var shares []m.RecipeShare
-		if err := tx.Where("recipe_id = ?", share.RecipeID).Find(&shares).Error; err != nil {
+		var after []m.RecipeShare
+		if err := tx.Where("recipe_id = ?", share.RecipeID).Find(&after).Error; err != nil {
 			return err
 		}
 
-		outbox, err := buildOutbox(shares)
+		outbox, err := buildOutbox(before, after)
 		if err != nil {
 			return err
 		}
@@ -270,7 +290,7 @@ func (r DatabaseRepository) DeleteShare(recipeID uuid.UUID, targetType m.ShareTa
 // buildOutbox's event in the same transaction.
 func (r DatabaseRepository) UpdateVisibility(recipe m.Recipe, buildOutbox func(shares []m.RecipeShare) (rmq.OutboxEvent, error)) (m.Recipe, error) {
 	if err := r.db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(&m.Recipe{}).Where("id = ?", recipe.ID).Update("visibility", recipe.Visibility).Error; err != nil {
+		if err := tx.Model(&m.Recipe{}).Where(byID, recipe.ID).Update("visibility", recipe.Visibility).Error; err != nil {
 			return err
 		}
 
@@ -352,7 +372,7 @@ func (r DatabaseRepository) Restore(recipe m.Recipe, cutoff time.Time, buildOutb
 			return errors.New("not found")
 		}
 
-		if err := tx.First(&recipe, "id = ?", recipe.ID).Error; err != nil {
+		if err := tx.First(&recipe, byID, recipe.ID).Error; err != nil {
 			return err
 		}
 

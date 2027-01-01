@@ -43,9 +43,9 @@ oauth:
 database:
   host: {{.DatabaseHost}}
   port: {{.DatabasePort}}
-  username: {{.Name}}
+  username: {{.Database}}
   password: {{.DatabasePassword}}
-  database: {{.Name}}
+  database: {{.Database}}
   sslMode: disable
   timezone: UTC
 rabbitmq:
@@ -55,6 +55,8 @@ rabbitmq:
 trash:
   retentionDays: 30
   purgeInterval: 1s
+authentik:
+  apiToken: {{.AuthentikToken}}
 recipeServiceInternal:
   baseURL: http://127.0.0.1:{{.InternalPort}}
 `))
@@ -68,13 +70,14 @@ type service struct {
 
 	cmd     *exec.Cmd
 	exited  chan struct{}
+	workDir string
 	logPath string
 }
 
 // buildServices compiles the services under test into dir.
 func buildServices(ctx context.Context, dir string) error {
 	group, ctx := errgroup.WithContext(ctx)
-	for _, name := range []string{"recipe", "ingredient", "instruction", "metadata"} {
+	for _, name := range []string{"recipe", "ingredient", "instruction", "metadata", "user", "notification"} {
 		group.Go(func() error {
 			module := name + "-service"
 			cmd := exec.CommandContext(ctx, "go", "build", "-o", filepath.Join(dir, module), "./cmd/"+module)
@@ -98,14 +101,15 @@ func startService(ctx context.Context, dir, name string, stack stackConfig) (*se
 	host, databasePort := splitAddr(stack.postgresAddr)
 	var config bytes.Buffer
 	if err := configTemplate.Execute(&config, map[string]any{
-		"Name":             name,
+		"Database":         databaseName(name),
+		"AuthentikToken":   authentikToken,
 		"ListenPort":       port,
 		"InternalPort":     stack.recipeInternalPort,
 		"Issuer":           stack.issuerURL,
 		"Audience":         audience,
 		"DatabaseHost":     host,
 		"DatabasePort":     databasePort,
-		"DatabasePassword": databasePassword(name),
+		"DatabasePassword": databasePassword(databaseName(name)),
 		"RabbitAddr":       stack.rabbitAddr,
 		"RabbitUser":       rabbitUser,
 		"RabbitPassword":   rabbitPassword,
@@ -124,32 +128,44 @@ func startService(ctx context.Context, dir, name string, stack stackConfig) (*se
 	s := &service{
 		name:    name,
 		baseURL: "http://127.0.0.1:" + strconv.Itoa(port),
-		exited:  make(chan struct{}),
+		workDir: workDir,
 		logPath: filepath.Join(workDir, "service.log"),
 	}
-	if s.db, err = connectDatabase(ctx, stack.postgresAddr, name); err != nil {
+	if s.db, err = connectDatabase(ctx, stack.postgresAddr, databaseName(name)); err != nil {
 		return nil, err
 	}
 
-	logFile, err := os.Create(s.logPath)
+	return s, s.start()
+}
+
+// command returns a run of the service's binary with its own configuration.
+func (s *service) command(args ...string) *exec.Cmd {
+	cmd := exec.Command(filepath.Join(filepath.Dir(s.workDir), s.name+"-service"), args...)
+	cmd.Dir = s.workDir
+	// An environment variable overrides the config file, so none may leak in.
+	cmd.Env = []string{}
+	return cmd
+}
+
+// start runs the service, after startService or terminate.
+func (s *service) start() error {
+	logFile, err := os.OpenFile(s.logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer logFile.Close() // the process keeps its own handle
 
-	s.cmd = exec.Command(filepath.Join(dir, name+"-service"))
-	s.cmd.Dir = workDir
-	// An environment variable overrides the config file, so none may leak in.
-	s.cmd.Env = []string{}
-	s.cmd.Stdout, s.cmd.Stderr = logFile, logFile
-	if err := s.cmd.Start(); err != nil {
-		return nil, err
+	cmd, exited := s.command(), make(chan struct{})
+	cmd.Stdout, cmd.Stderr = logFile, logFile
+	if err := cmd.Start(); err != nil {
+		return err
 	}
 	go func() {
-		_ = s.cmd.Wait()
-		close(s.exited)
+		_ = cmd.Wait()
+		close(exited)
 	}()
-	return s, nil
+	s.cmd, s.exited = cmd, exited
+	return nil
 }
 
 // waitReady returns once the service answers its readiness probe.
@@ -179,6 +195,12 @@ func (s *service) waitReady(ctx context.Context, timeout time.Duration) error {
 }
 
 func (s *service) stop() {
+	s.terminate()
+	s.db.Close()
+}
+
+// terminate ends the process, which start can run again.
+func (s *service) terminate() {
 	_ = s.cmd.Process.Signal(syscall.SIGTERM)
 	select {
 	case <-s.exited:
@@ -186,7 +208,6 @@ func (s *service) stop() {
 		_ = s.cmd.Process.Kill()
 		<-s.exited
 	}
-	s.db.Close()
 }
 
 func (s *service) logs() string {

@@ -45,6 +45,7 @@ func BFFService(ctx context.Context) {
 		bff.GET("/recipe/:id", c.RecipeHandlers.Get)
 		bff.POST("/recipe", c.RecipeHandlers.Create)
 		bff.PUT("/recipe/:id", c.RecipeHandlers.Update)
+		bff.GET("/notifications", c.NotificationHandlers.List)
 	}
 
 	admin := bff.Group("/admin")

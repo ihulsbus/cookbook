@@ -10,6 +10,7 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<-E
     CREATE USER search WITH PASSWORD 'search_pass';
     -- "users", not "user": USER is a reserved word in Postgres.
     CREATE USER users WITH PASSWORD 'users_pass';
+    CREATE USER notification WITH PASSWORD 'notification_pass';
 
     CREATE DATABASE recipe OWNER recipe;
     CREATE DATABASE ingredient OWNER ingredient;
@@ -18,6 +19,7 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<-E
     CREATE DATABASE image OWNER image;
     CREATE DATABASE search OWNER search;
     CREATE DATABASE users OWNER users;
+    CREATE DATABASE notification OWNER notification;
 
     GRANT ALL PRIVILEGES ON DATABASE recipe TO recipe;
     GRANT ALL PRIVILEGES ON DATABASE ingredient TO ingredient;
@@ -26,6 +28,7 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<-E
     GRANT ALL PRIVILEGES ON DATABASE image TO image;
     GRANT ALL PRIVILEGES ON DATABASE search TO search;
     GRANT ALL PRIVILEGES ON DATABASE users TO users;
+    GRANT ALL PRIVILEGES ON DATABASE notification TO notification;
 EOSQL
 
 echo "All databases and users created successfully!"

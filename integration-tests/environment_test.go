@@ -40,7 +40,7 @@ type environment struct {
 
 	stack stackConfig
 
-	recipe, ingredient, instruction, metadata *service
+	recipe, ingredient, instruction, metadata, user, notification *service
 
 	broker *amqp.Connection
 	// rabbitMetricsURL is the endpoint monitoring/prometheus.yml scrapes.
@@ -50,7 +50,7 @@ type environment struct {
 // services lists the services that have been started so far.
 func (e *environment) services() []*service {
 	var started []*service
-	for _, s := range []*service{e.recipe, e.ingredient, e.instruction, e.metadata} {
+	for _, s := range []*service{e.recipe, e.ingredient, e.instruction, e.metadata, e.user, e.notification} {
 		if s != nil {
 			started = append(started, s)
 		}
@@ -122,6 +122,8 @@ func startEnvironment(ctx context.Context) (*environment, error) {
 		{&e.ingredient, "ingredient"},
 		{&e.instruction, "instruction"},
 		{&e.metadata, "metadata"},
+		{&e.user, "user"},
+		{&e.notification, "notification"},
 	} {
 		if *target.service, err = startService(ctx, e.dir, target.name, stack); err != nil {
 			return e, fmt.Errorf("start %s-service: %w", target.name, err)
@@ -212,6 +214,14 @@ func startRabbitMQ(ctx context.Context) (testcontainers.Container, string, strin
 // connectDatabase opens the database that service name owns.
 func connectDatabase(ctx context.Context, addr, name string) (*pgxpool.Pool, error) {
 	return pgxpool.New(ctx, fmt.Sprintf("postgres://%s:%s@%s/%s?sslmode=disable", name, databasePassword(name), addr, name))
+}
+
+// databaseName is the database of service name, and the user that owns it.
+func databaseName(name string) string {
+	if name == "user" {
+		return "users" // USER is a reserved word in Postgres
+	}
+	return name
 }
 
 // databasePassword is the throwaway password init-db.sh gives each user.

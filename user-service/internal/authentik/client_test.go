@@ -230,3 +230,18 @@ func TestCreateGroup_NameTaken(t *testing.T) {
 	_, err := c.CreateGroup(context.Background(), Group{Name: "The Smiths"})
 	assert.ErrorIs(t, err, ErrNameTaken)
 }
+
+func TestListGroups_AllPages(t *testing.T) {
+	c, _ := newTestServer(t, "tok", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("page") == "1" {
+			_, _ = w.Write([]byte(`{"pagination":{"next":2},"results":[{"pk":"a","name":"A","users":[1]}]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"pagination":{"next":0},"results":[{"pk":"b","name":"B"}]}`))
+	})
+
+	groups, err := c.ListGroups(context.Background())
+
+	assert.NoError(t, err)
+	assert.Equal(t, []Group{{PK: "a", Name: "A", Users: []int{1}}, {PK: "b", Name: "B"}}, groups)
+}

@@ -163,6 +163,32 @@ paths:
           $ref: '#/components/responses/Too-large'
         '502':
           $ref: '#/components/responses/Save-failed'
+  /bff/notifications:
+    get:
+      summary: List the caller's notifications
+      tags:
+        - bff
+      operationId: get-notification-list
+      description: >-
+        One page of the caller's notifications, newest first, with the names
+        of the recipes and users they are about. Names are looked up now, with
+        the caller's own access. Use /notification to only count the unread ones.
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationItemPage'
+        '400':
+          $ref: '#/components/responses/Bad-request'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '502':
+          $ref: '#/components/responses/Bad-gateway'
   /bff/admin/problems:
     get:
       summary: Data to fix
@@ -828,6 +854,71 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/Not-Found'
+        '500':
+          $ref: '#/components/responses/Internal-server-error'
+  /notification:
+    get:
+      summary: List the caller's notifications without names
+      tags:
+        - notification
+      operationId: get-notifications
+      description: >-
+        One page of the caller's notifications, newest first, with IDs only.
+        They are deleted after 90 days.
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPage'
+        '400':
+          $ref: '#/components/responses/Bad-request'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/Internal-server-error'
+  /notification/{NotificationID}/read:
+    post:
+      summary: Mark a notification as read
+      tags:
+        - notification
+      operationId: mark-notification-read
+      description: >-
+        Someone else's notification gives a 404. Marking one again changes
+        nothing.
+      parameters:
+        - name: NotificationID
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: No Content
+        '400':
+          $ref: '#/components/responses/Bad-request'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/Not-Found'
+        '500':
+          $ref: '#/components/responses/Internal-server-error'
+  /notification/read-all:
+    post:
+      summary: Mark all of the caller's notifications as read
+      tags:
+        - notification
+      operationId: mark-all-notifications-read
+      responses:
+        '204':
+          description: No Content
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/Internal-server-error'
   /images:
@@ -3922,6 +4013,111 @@ components:
           description: Includes the owner
           items:
             $ref: '#/components/schemas/UserSummary'
+    NotificationData:
+      type: object
+      title: NotificationData
+      description: What a notification is about. Which properties it has depends on its type.
+      properties:
+        recipe_id:
+          type: string
+          format: uuid
+        actor_id:
+          type: string
+          format: uuid
+          description: The user who caused it
+        household_id:
+          type: string
+          format: uuid
+        household_name:
+          type: string
+    Notification:
+      type: object
+      title: Notification
+      description: Something the caller should know about, with IDs only
+      required: [id, type, data, created_at, read_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          description: >-
+            recipe_shared or household_joined. More will be added: skip a
+            notification with a type that you do not know.
+          examples: [recipe_shared]
+        data:
+          $ref: '#/components/schemas/NotificationData'
+        created_at:
+          type: string
+          format: date-time
+        read_at:
+          type: [string, 'null']
+          format: date-time
+          description: Null while it is unread
+    NotificationItem:
+      type: object
+      title: NotificationItem
+      description: Something the caller should know about, with names
+      required: [id, type, data, created_at, read_at, recipe_name, actor_name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          description: >-
+            recipe_shared or household_joined. More will be added: skip a
+            notification with a type that you do not know.
+          examples: [recipe_shared]
+        data:
+          $ref: '#/components/schemas/NotificationData'
+        created_at:
+          type: string
+          format: date-time
+        read_at:
+          type: [string, 'null']
+          format: date-time
+          description: Null while it is unread
+        recipe_name:
+          type: [string, 'null']
+          description: Null without a recipe_id in data, or when the caller can no longer open that recipe
+        actor_name:
+          type: string
+          description: Empty when the name could not be loaded
+    NotificationPage:
+      type: object
+      title: NotificationPage
+      required: [data, pagination, unread_count]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Notification'
+        pagination:
+          $ref: '#/components/schemas/PaginationMetadata'
+        unread_count:
+          type: integer
+          format: int64
+          description: How many of all notifications are unread, not only on this page
+    NotificationItemPage:
+      type: object
+      title: NotificationItemPage
+      required: [data, pagination, unread_count, warnings]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationItem'
+        pagination:
+          $ref: '#/components/schemas/PaginationMetadata'
+        unread_count:
+          type: integer
+          format: int64
+          description: How many of all notifications are unread, not only on this page
+        warnings:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecipeWarning'
     RecipeIngredientLine:
       type: object
       title: RecipeIngredientLine
@@ -5596,6 +5792,7 @@ tags:
   - name: ingredient
   - name: instruction
   - name: metadata
+  - name: notification
   - name: preparationtime
   - name: recipe
   - name: search

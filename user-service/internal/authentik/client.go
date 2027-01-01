@@ -53,6 +53,10 @@ type userList struct {
 }
 
 type groupList struct {
+	Pagination struct {
+		// Next is the number of the next page, or 0 on the last one.
+		Next int `json:"next"`
+	} `json:"pagination"`
 	Results []Group `json:"results"`
 }
 
@@ -199,6 +203,21 @@ func (c *Client) FindGroupByName(ctx context.Context, name, parentPK string) (Gr
 		return Group{}, ErrNotFound
 	}
 	return list.Results[0], nil
+}
+
+// ListGroups returns every group with its members, households and others.
+func (c *Client) ListGroups(ctx context.Context) ([]Group, error) {
+	var groups []Group
+	for page := 1; page > 0; {
+		var list groupList
+		query := url.Values{"page": {strconv.Itoa(page)}, "page_size": {"100"}, "include_users": {"true"}, "ordering": {"name"}}
+		if err := c.do(ctx, http.MethodGet, "/api/v3/core/groups/", query, nil, &list); err != nil {
+			return nil, err
+		}
+		groups = append(groups, list.Results...)
+		page = list.Pagination.Next
+	}
+	return groups, nil
 }
 
 func (c *Client) GetGroup(ctx context.Context, pk string) (Group, error) {

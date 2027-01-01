@@ -13,10 +13,12 @@ import (
 	hh "github.com/ihulsbus/cookbook/shared/http"
 )
 
-// UserService starts the HTTP server. There's no RabbitMQ consumer to
-// start - this service only publishes events, nothing consumes them
-// yet.
+// UserService starts the HTTP server and the relay that publishes the events
+// about households. This service consumes none.
 func UserService(ctx context.Context) {
+	go c.OutboxRelay.Start(ctx)
+	c.Logger.Info("Outbox started")
+
 	httpServer(ctx)
 }
 

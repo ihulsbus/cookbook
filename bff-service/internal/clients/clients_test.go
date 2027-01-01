@@ -347,3 +347,17 @@ func TestAdminReads(t *testing.T) {
 		})
 	}
 }
+
+func TestNotificationClient(t *testing.T) {
+	t.Parallel()
+	url, doer, requests := downstream(t, http.StatusOK, `{"data":[{"type":"recipe_shared","data":{"recipe_id":"x"}}],"unread_count":3}`)
+
+	page, err := NewNotificationClient(url, doer).Notifications(callerContext(), m.PaginationRequest{Page: 2, Limit: 10})
+
+	require.NoError(t, err)
+	assert.Equal(t, "recipe_shared", page.Data[0].Type)
+	assert.JSONEq(t, `{"recipe_id":"x"}`, string(page.Data[0].Data))
+	assert.EqualValues(t, 3, page.UnreadCount)
+	assert.Equal(t, "/api/v2/notification", (*requests)[0].path)
+	assert.Equal(t, map[string][]string{"page": {"2"}, "limit": {"10"}}, (*requests)[0].query)
+}

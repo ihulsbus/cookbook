@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	hh "github.com/ihulsbus/cookbook/shared/http"
 	sharedmodels "github.com/ihulsbus/cookbook/shared/models"
+	rmq "github.com/ihulsbus/cookbook/shared/rabbitmq"
 
 	"user-service/internal/authentik"
 	m "user-service/internal/models"
@@ -31,13 +32,17 @@ type AuthentikClient interface {
 	CreateGroup(ctx context.Context, g authentik.Group) (authentik.Group, error)
 	UpdateGroupUsers(ctx context.Context, pk string, userPKs []int) error
 	DeleteGroup(ctx context.Context, pk string) error
+	ListGroups(ctx context.Context) ([]authentik.Group, error)
 }
 
 // UserRepository caches display names locally so the rest of the
-// system isn't calling Authentik on every request.
+// system isn't calling Authentik on every request, and stores the events
+// about households until they are published.
 type UserRepository interface {
 	GetDisplayName(id uuid.UUID) (string, error)
 	UpsertDisplayName(id uuid.UUID, displayName string) error
+	// SaveEvents stores events together with change: both happen or neither.
+	SaveEvents(ctx context.Context, events []rmq.OutboxEvent, change func() error) error
 }
 
 type UserService struct {
@@ -262,6 +267,10 @@ func (s *UserService) CreateHousehold(ctx context.Context, ownerID uuid.UUID, na
 		return m.HouseholdDTO{}, s.internal(ctx, err)
 	}
 
+	if err := s.announceCreated(ctx, created, ownerID); err != nil {
+		return m.HouseholdDTO{}, s.internal(ctx, err)
+	}
+
 	dto, err := s.toHouseholdDTO(ctx, created)
 	if err != nil {
 		return m.HouseholdDTO{}, s.internal(ctx, err)
@@ -329,7 +338,9 @@ func (s *UserService) AddMember(ctx context.Context, householdID string, request
 
 	if !containsInt(g.Users, target.PK) {
 		updated := append(g.Users, target.PK)
-		if err := s.authentik.UpdateGroupUsers(ctx, g.PK, updated); err != nil {
+		if err := s.changeMembers(ctx, g, rmq.HouseholdMemberAddedEvent, requesterID, []string{target.UUID}, func() error {
+			return s.authentik.UpdateGroupUsers(ctx, g.PK, updated)
+		}); err != nil {
 			return m.HouseholdDTO{}, s.internal(ctx, err)
 		}
 		g.Users = updated
@@ -368,7 +379,9 @@ func (s *UserService) RemoveMember(ctx context.Context, householdID string, requ
 		return nil
 	}
 
-	if err := s.authentik.UpdateGroupUsers(ctx, g.PK, remaining); err != nil {
+	if err := s.changeMembers(ctx, g, rmq.HouseholdMemberRemovedEvent, requesterID, []string{target.UUID}, func() error {
+		return s.authentik.UpdateGroupUsers(ctx, g.PK, remaining)
+	}); err != nil {
 		return s.internal(ctx, err)
 	}
 	return nil
@@ -405,7 +418,9 @@ func (s *UserService) LeaveHousehold(ctx context.Context, householdID string, us
 		return nil
 	}
 
-	if err := s.authentik.UpdateGroupUsers(ctx, g.PK, remaining); err != nil {
+	if err := s.changeMembers(ctx, g, rmq.HouseholdMemberRemovedEvent, userID, []string{me.UUID}, func() error {
+		return s.authentik.UpdateGroupUsers(ctx, g.PK, remaining)
+	}); err != nil {
 		return s.internal(ctx, err)
 	}
 	return nil
@@ -418,7 +433,14 @@ func (s *UserService) DeleteHousehold(ctx context.Context, householdID string, r
 		return err
 	}
 
-	if err := s.authentik.DeleteGroup(ctx, g.PK); err != nil {
+	members, err := s.memberUUIDs(ctx, g)
+	if err != nil {
+		return s.internal(ctx, err)
+	}
+
+	if err := s.changeMembers(ctx, g, rmq.HouseholdMemberRemovedEvent, requesterID, members, func() error {
+		return s.authentik.DeleteGroup(ctx, g.PK)
+	}); err != nil {
 		return s.internal(ctx, err)
 	}
 	return nil

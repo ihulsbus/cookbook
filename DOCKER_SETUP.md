@@ -6,13 +6,15 @@ This docker-compose configuration provides all the infrastructure dependencies n
 
 ### Database (PostgreSQL 18)
 - **Single PostgreSQL instance** on Port 5432
-- **6 separate databases** (one per microservice):
-  - `recipes` (user: recipe)
-  - `ingredients` (user: ingredient)
-  - `instructions` (user: instruction)
+- **8 separate databases** (one per microservice):
+  - `recipe` (user: recipe)
+  - `ingredient` (user: ingredient)
+  - `instruction` (user: instruction)
   - `metadata` (user: metadata)
-  - `images` (user: image)
+  - `image` (user: image)
   - `search` (user: search)
+  - `users` (user: users)
+  - `notification` (user: notification)
 
 ### Storage
 - **MinIO** (S3-compatible), from Chainguard's images because MinIO no longer
@@ -92,7 +94,7 @@ dashboard. `minio-init` creates the bucket and exits.
 docker exec -it cookbook-postgres psql -U admin -d postgres -c '\l'
 ```
 
-You should see all 6 databases listed: `recipes`, `ingredients`, `instructions`, `metadata`, `images`, and `search`.
+You should see all 8 databases listed: `recipe`, `ingredient`, `instruction`, `metadata`, `image`, `search`, `users` and `notification`.
 
 ### 6. Check service health
 ```bash
@@ -159,28 +161,30 @@ All databases are in the **same PostgreSQL instance** on port **5432**:
 
 | Service | Host | Port | Database | Username | Password |
 |---------|------|------|----------|----------|----------|
-| Recipe | localhost | 5432 | recipes | recipe | recipe_pass |
-| Ingredient | localhost | 5432 | ingredients | ingredient | ingredient_pass |
-| Instruction | localhost | 5432 | instructions | instruction | instruction_pass |
+| Recipe | localhost | 5432 | recipe | recipe | recipe_pass |
+| Ingredient | localhost | 5432 | ingredient | ingredient | ingredient_pass |
+| Instruction | localhost | 5432 | instruction | instruction | instruction_pass |
 | Metadata | localhost | 5432 | metadata | metadata | metadata_pass |
-| Image | localhost | 5432 | images | image | image_pass |
+| Image | localhost | 5432 | image | image | image_pass |
 | Search | localhost | 5432 | search | search | search_pass |
+| User | localhost | 5432 | users | users | users_pass |
+| Notification | localhost | 5432 | notification | notification | notification_pass |
 
 ### Connect with psql
 ```bash
 # Recipe database
-psql -h localhost -p 5432 -U recipe -d recipes
+psql -h localhost -p 5432 -U recipe -d recipe
 
 # Ingredient database
-psql -h localhost -p 5432 -U ingredient -d ingredients
+psql -h localhost -p 5432 -U ingredient -d ingredient
 
 # List all databases as admin
 psql -h localhost -p 5432 -U admin -d postgres -c '\l'
 
 # Connect as admin and switch databases
 psql -h localhost -p 5432 -U admin -d postgres
-\c recipes
-\c ingredients
+\c recipe
+\c ingredient
 ```
 
 ### Direct docker exec
@@ -189,9 +193,9 @@ psql -h localhost -p 5432 -U admin -d postgres
 docker exec -it cookbook-postgres psql -U admin -d postgres
 
 # Inside psql, switch databases:
-\c recipes
-\c ingredients
-\c instructions
+\c recipe
+\c ingredient
+\c instruction
 \l  # list all databases
 ```
 
@@ -285,14 +289,16 @@ docker exec -it cookbook-postgres psql -U admin -d postgres -c '\l'
 ```
 
 ### Manually create missing database
+`init-db.sh` only runs on an empty volume. After an update that adds a service,
+such as notification-service, create its database yourself and then run
+`docker-compose up -d`:
 ```bash
 docker exec -it cookbook-postgres psql -U admin -d postgres
 ```
 Then run:
 ```sql
-CREATE USER recipe WITH PASSWORD 'recipe_pass';
-CREATE DATABASE recipes OWNER recipe;
-GRANT ALL PRIVILEGES ON DATABASE recipes TO recipe;
+CREATE USER notification WITH PASSWORD 'notification_pass';
+CREATE DATABASE notification OWNER notification;
 ```
 
 ### MinIO bucket not created
@@ -390,7 +396,7 @@ All services are connected via the `cookbook-network` bridge network. Services c
 ## Data Persistence
 
 Data is persisted in Docker volumes:
-- `postgres-data` - All 6 databases (recipes, ingredients, instructions, metadata, images, search)
+- `postgres-data` - All 8 databases
 - `minio-data` - S3 bucket data and objects
 - `rabbitmq-data` - Message queue data and configurations
 - `authentik-postgres-data` - Authentik's users and settings
@@ -402,10 +408,10 @@ Data is persisted in Docker volumes:
 docker exec cookbook-postgres pg_dumpall -U admin > backup_$(date +%Y%m%d).sql
 
 # Backup specific database
-docker exec cookbook-postgres pg_dump -U recipe recipes > recipes_backup_$(date +%Y%m%d).sql
+docker exec cookbook-postgres pg_dump -U recipe recipe > recipes_backup_$(date +%Y%m%d).sql
 
 # Backup with compression
-docker exec cookbook-postgres pg_dump -U recipe recipes | gzip > recipes_backup_$(date +%Y%m%d).sql.gz
+docker exec cookbook-postgres pg_dump -U recipe recipe | gzip > recipes_backup_$(date +%Y%m%d).sql.gz
 ```
 
 ### Restore database
@@ -415,10 +421,10 @@ docker exec cookbook-postgres pg_dump -U recipe recipes | gzip > recipes_backup_
 docker exec -i cookbook-postgres psql -U admin < backup.sql
 
 # Restore specific database
-docker exec -i cookbook-postgres psql -U recipe recipes < recipes_backup.sql
+docker exec -i cookbook-postgres psql -U recipe recipe < recipes_backup.sql
 
 # Restore from compressed backup
-gunzip -c recipes_backup.sql.gz | docker exec -i cookbook-postgres psql -U recipe recipes
+gunzip -c recipes_backup.sql.gz | docker exec -i cookbook-postgres psql -U recipe recipe
 ```
 
 ### Backup MinIO data
